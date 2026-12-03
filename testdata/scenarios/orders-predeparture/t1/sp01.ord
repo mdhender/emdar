@@ -1,0 +1,36 @@
+START PRE-DEPARTURE
+    BASE -1 PL Optimus, BA Bastion
+    BASE 2 PL Zzyzx, BA Bastion
+    BASE PL Optimus, BA Bastion
+    BASE 3 PL Optimus, BA Bastion
+    DISBAND PL Optimus
+    DISBAND PL Zzyzx
+    INSTALL 5 IU PL Optimus
+    DESTROY PB Phantom
+    SCAN PB Phantom
+    DEEP PB Phantom
+    ORBIT PB Phantom, 3
+    LAND PB Phantom, PL Optimus
+    UNLOAD PB Phantom
+    REPAIR PB Phantom
+    REPAIR 22 25 25
+    NAME 14 7 25 1 PL Faraway
+    NAME 14 11 9 1 PL Nearby
+    NAME 14 11 9 3 PL Target
+    INSTALL 1 IU PL Faraway
+    INSTALL 1 IU PL Nearby
+    INSTALL 1 IU PL Target
+END
+
+START JUMPS
+
+END
+
+START PRODUCTION
+    PRODUCTION PL Optimus
+    BUILD CT Hulk, 50
+END
+
+START POST-ARRIVAL
+
+END

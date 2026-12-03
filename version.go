@@ -6,11 +6,11 @@ import (
 
 var (
 	version = semver.Version{
-		Major: 0,
-		Minor: 1,
-		Patch: 0,
+		Major:      0,
+		Minor:      2,
+		Patch:      0,
 		PreRelease: "alpha",
-		Build: semver.Commit(),
+		Build:      semver.Commit(),
 	}
 )
 

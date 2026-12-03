@@ -1,0 +1,66 @@
+START PRE-DEPARTURE
+    UNLOAD TR2 Hauler
+    REPAIR TR2 Hauler
+    SCAN TR2 Hauler
+    NAME 14 11 9 1 PL Alpha
+    NAME 25 15 5 3 PT Spoils
+    NAME 14 7 25 1 PL Remote
+    ORBIT TR2 Hauler, 2
+    UNLOAD TR2 Hauler
+    ORBIT TR2 Hauler, 9
+    NAME 14 11 9 2 Beta
+    NAME 14 11 9 PL Gamma
+    NAME 14 11 9 7 PL Gamma
+    NAME 1 1 1 1 PL Gamma
+    NAME 14 11 PL Gamma
+    NAME PL Baar'u'bomba
+    NAME 14 11 9 1 PL Delta
+    NAME 25 15 5 1 PL Alpha
+    NAME 25 15 5 1 PL
+    LAND TR2 Hauler, PL Beta
+    TRANSFER 10 CU PL Baar'u'bomba, TR2 Hauler
+    TRANSFER 6 IU PL Baar'u'bomba, TR2 Hauler
+    TRANSFER 2 AU PL Baar'u'bomba, TR2 Hauler
+    ORBIT TR2 Hauler PL Alpha
+    UNLOAD TR2 Hauler
+    TRANSFER 3 CU PL Baar'u'bomba, PL Beta
+    TRANSFER 2 IU PL Baar'u'bomba, PL Beta
+    TRANSFER 1 AU PL Baar'u'bomba, PL Beta
+    INSTALL PL Beta
+    INSTALL PL Beta
+    TRANSFER 8 CU PL Baar'u'bomba, PL Beta
+    TRANSFER 5 IU PL Baar'u'bomba, PL Beta
+    TRANSFER 6 AU PL Baar'u'bomba, PL Beta
+    INSTALL -3 IU PL Beta
+    INSTALL 3 CU PL Beta
+    INSTALL 3 IU PL Zzyzx
+    INSTALL 2 MI PL Beta
+    INSTALL 2 MA PL Beta
+    INSTALL 9 IU PL Beta
+    INSTALL 4 AU PL Beta
+    INSTALL 1 AU PL Beta
+    INSTALL 0 AU PL Beta
+    INSTALL 1 IU PL Spoils
+    ORBIT TR2 Hauler, PL Spoils
+    LAND TR2 Hauler, PL Spoils
+    DEEP TR2 Hauler
+    ORBIT TR2 Hauler
+    LAND TR2 Hauler
+    LAND TR2 Hauler, 2
+    ORBIT TR2 Hauler
+    LAND TR2 Hauler
+    LAND TR2 Hauler PL Alpha
+END
+
+START JUMPS
+
+END
+
+START PRODUCTION
+    PRODUCTION PL Baar'u'bomba
+    BUILD BA Citadel, 100
+END
+
+START POST-ARRIVAL
+
+END

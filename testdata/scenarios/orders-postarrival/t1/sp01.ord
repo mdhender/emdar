@@ -1,0 +1,64 @@
+START PRE-DEPARTURE
+    SEND 0 SP Bantustan
+    SEND 5 SP Bantustan
+    SEND five SP Bantustan
+    SEND -3 SP Bantustan
+    ALLY SP Bantustan
+    ALLY SP Zzyzx
+    ALLY
+    ENEMY SP Bantustan
+    NEUTRAL SP Bantustan
+    ENEMY 1
+    NEUTRAL 1
+    ENEMY SP Zzyzx
+    NEUTRAL SP Zzyzx
+    MESSAGE SP Charabon
+Greetings from Alderaan.
+ZZZ
+    MESSAGE SP Zzyzx
+This message goes nowhere.
+zzz
+
+END
+
+START JUMPS
+
+END
+
+START PRODUCTION
+    PRODUCTION PL Optimus
+    BUILD ES Avenger
+    ALLY SP Charabon
+    ENEMY SP Charabon
+    NEUTRAL 7
+    ENEMY Doop'ov-aci
+
+END
+
+START POST-ARRIVAL
+    NAME 22 25 25 2 PL Rustbucket
+    TERRAFORM PL Rustbucket
+    TERRAFORM 2 PL Rustbucket
+    TERRAFORM 3 PL Rustbucket
+    TERRAFORM PL Optimus
+    TERRAFORM PL Nowhere
+    TERRAFORM 22 25 25 2
+    TERRAFORM
+    TELESCOPE BAS Nothing
+    TELESCOPE ES Avenger
+    TELESCOPE
+    TECH 100 ML SP Bantustan
+    TEACH ML SP Bantustan
+    TEACH XX SP Bantustan
+    TEACH ML SP Zzyzx
+    TEACH
+    SEND 5 SP Charabon
+    SEND 5 SP Zzyzx
+    ALLY SP Charabon
+    NEUTRAL SP Charabon
+    TRANSFER x PD PL Optimus, PL Rustbucket
+    TRANSFER 5 XX PL Optimus, PL Rustbucket
+    TRANSFER 5 PD PL Nowhere, PL Rustbucket
+    TRANSFER 5 PD PL Optimus, PL Rustbucket
+
+END

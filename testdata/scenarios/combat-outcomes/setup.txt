@@ -1,0 +1,9 @@
+# combat-outcomes: three species meet in Bantustan's home system.
+# Alderaan (SP 1): a destroyer on turn 1, and jumps that do not mis-jump
+update species 1 mi 50 ma 100 gv 50 ls 100 eu 100000
+
+# Bantustan (SP 2): ls 40 - a colony on planet 3; mi 30, ma 30 - two ships a turn
+update species 2 mi 30 ma 30 ls 40
+
+# Charabon (SP 3): gv 50 - its escort reaches Bantustan
+update species 3 gv 50

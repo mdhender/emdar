@@ -1,0 +1,28 @@
+START PRE-DEPARTURE
+    NAME 16 21 23 3 PL Outpost
+    NAME 16 21 23 5 PL Depot
+    TRANSFER 10 CU PL The Nest, PL Outpost
+    TRANSFER 5 IU PL The Nest, PL Outpost
+    TRANSFER 5 AU PL The Nest, PL Outpost
+    TRANSFER 50 PD PL The Nest, PL Outpost
+    TRANSFER 10 CU PL The Nest, PL Depot
+    TRANSFER 5 IU PL The Nest, PL Depot
+    TRANSFER 5 AU PL The Nest, PL Depot
+    INSTALL PL Outpost
+    INSTALL PL Depot
+END
+
+START JUMPS
+
+END
+
+START PRODUCTION
+    PRODUCTION PL The Nest
+    SHIPYARD
+    PRODUCTION PL Depot
+    HIDE
+END
+
+START POST-ARRIVAL
+
+END

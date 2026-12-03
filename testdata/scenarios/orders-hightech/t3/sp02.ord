@@ -1,0 +1,22 @@
+START PRE-DEPARTURE
+    NAME 22 25 25 1 PL Hotspot
+    TRANSFER 1 PD FF Envoy, PL Hotspot
+END
+
+START JUMPS
+    JUMP CT Ghost, 22 25 25
+    JUMP CT Wraith, 22 24 25
+END
+
+START PRODUCTION
+    PRODUCTION PL The Nest
+    BUILD CT Slow, 35
+    BUILD PB Idle
+    IBUILD SP Alderaan 0 DR
+    IBUILD SP Alderaan 9999 FS
+    IBUILD SP Alderaan 0 FS
+END
+
+START POST-ARRIVAL
+
+END

@@ -1,0 +1,41 @@
+START PRE-DEPARTURE
+    BASE 10 PL Optimus, BAS Portal
+    BASE 15 PL Optimus, BAS Portal
+    BASE 10 PL Optimus, BAS Portal
+    BASE 0 PL Optimus, BAS Portal
+    BASE 0 PL Optimus, BAS Portal
+    BASE 31 PL Optimus, BAS Huge
+    BASE 1 PL Optimus, TR24 Hauler
+    BASE 1 PL Optimus, BAS Hauler
+    BASE 1 PL Optimus
+    DEEP TR24 Hauler
+    BASE 4 TR24 Hauler, BAS Drift
+    TRANSFER 29 JP PL Optimus, BAS Portal
+    BASE 25 PL Optimus, BAS Watch
+    ENEMY SP Bantustan
+    DISBAND PL Coldrock
+END
+
+START JUMPS
+    PJUMP TR24 Hauler, 19 23 24, BAS Watch
+    PJUMP TR24 Hauler, 19 23 24, BAS Portal
+END
+
+START PRODUCTION
+    PRODUCTION PL Optimus
+    INTERCEPT 5000
+    BUILD FF Mender
+    BUILD 15 DR FF Mender
+    BUILD TR20 Plow
+    BUILD 3 TP TR20 Plow
+    BUILD 12 GT BAS Watch
+    SHIPYARD
+END
+
+START POST-ARRIVAL
+    TERRAFORM 100 PL Rustbucket
+    TERRAFORM PL Coldrock
+    TELESCOPE BAS Portal
+    TELESCOPE BAS Portal
+    TELESCOPE BAS Watch
+END

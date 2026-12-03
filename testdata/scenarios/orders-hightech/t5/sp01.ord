@@ -1,0 +1,30 @@
+START PRE-DEPARTURE
+    TRANSFER 9 DR FF Mender, PL Optimus
+    REPAIR FF Mender
+    LAND FF Mender, PL Rustbucket
+    DISBAND PL Rustbucket
+END
+
+START JUMPS
+    JUMP FF Mender, 19 23 24
+    MOVE TR20 Plow, 22 25 26
+    MOVE PB Picket, 22 26 25
+END
+
+START PRODUCTION
+    PRODUCTION PL Optimus
+    IBUILD SP Bantustan PBS Dinghy
+    IBUILD SP Bantustan TR2S Barge
+    BUILD CT Stub, 50
+END
+
+START POST-ARRIVAL
+    REPAIR 22 25 25 1
+    TRANSFER 5 DR PL Optimus, BAS Watch
+    REPAIR 22 25 25 1
+    REPAIR 22 25 25
+    TRANSFER 2 DR PL Optimus, BAS Watch
+    REPAIR BAS Watch, 99
+    TELESCOPE BAS Scope
+    TELESCOPE BAS Watch
+END

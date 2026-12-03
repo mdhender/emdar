@@ -1,0 +1,22 @@
+START PRE-DEPARTURE
+    SEND 0 SP Alderaan
+
+END
+
+START JUMPS
+
+END
+
+START PRODUCTION
+    PRODUCTION PL The Nest
+    ALLY SP Alderaan
+
+END
+
+START POST-ARRIVAL
+    TEACH GV SP Alderaan
+    TEACH LS 2 SP Alderaan
+    NEUTRAL 1
+    AUTO
+
+END

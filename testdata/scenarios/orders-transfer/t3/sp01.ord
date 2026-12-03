@@ -1,0 +1,19 @@
+START PRE-DEPARTURE
+    TRANSFER 0 AU TR1 Mule, BA Bastion
+    TRANSFER 0 CU TR1 Mule, BA Bastion
+    TRANSFER 0 AU BA Bastion, PL Rustbucket
+    TRANSFER 1 CU PL Optimus, PL Rustbucket
+END
+
+START JUMPS
+
+END
+
+START PRODUCTION
+    PRODUCTION PL Optimus
+END
+
+START POST-ARRIVAL
+    TRANSFER 3 PD PL Optimus, PL Rustbucket
+    TRANSFER 0 IU PL Rustbucket, PL Optimus
+END

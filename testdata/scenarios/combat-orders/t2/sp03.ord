@@ -1,0 +1,27 @@
+START POST-ARRIVAL
+    MESSAGE SP Doop'ov-aci
+The combat phase must skip this text when it looks for its section:
+  start combat
+  battle 25 15 5
+ZZZ
+
+END
+
+START COMBAT
+    BATTLE 25 15 5
+    SUMMARY
+
+END
+
+START PRE-DEPARTURE
+
+END
+
+START JUMPS
+
+END
+
+START PRODUCTION
+    PRODUCTION PL Nexus Eleven
+
+END

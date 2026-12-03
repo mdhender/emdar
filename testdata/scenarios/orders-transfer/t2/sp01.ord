@@ -1,0 +1,36 @@
+START PRE-DEPARTURE
+    TRANSFER 0 PD TR1 Mule, PL Optimus
+    TRANSFER 0 AU TR1 Mule, PL Optimus
+    ORBIT TR1 Mule, 2
+    TRANSFER 5 CU TR1 Mule,
+    TRANSFER 1 CU TR1 Mule
+    TRANSFER 0 CU TR1 Mule, PL Rustbucket
+    TRANSFER 2 CU PL Rustbucket, TR1 Mule
+    TRANSFER 1 IU PL Optimus, PL Faraway
+    TRANSFER 1 IU TR1 Mule, PL Faraway
+    TRANSFER 1 IU PL Faraway,
+    TRANSFER 1 IU PL Optimus, TR1 Burro
+    TRANSFER 1 IU PL Optimus, PL The Nest
+    TRANSFER 1 IU TR1 Burro, PL Optimus
+END
+
+START JUMPS
+
+END
+
+START PRODUCTION
+    PRODUCTION PL Optimus
+    BUILD BA Bastion, 100
+END
+
+START POST-ARRIVAL
+    TRANSFER 2 IU PL Optimus, BA Bastion
+    TRANSFER 20 AU PL Rustbucket, BA Bastion
+    TRANSFER 0 PD PL Optimus, BA Bastion
+    TRANSFER 1 PD PL Optimus, BA Bastion
+    TRANSFER 1 IU BA Bastion, PL Optimus
+    TRANSFER 3 MA BA Bastion TR1 Mule
+    TRANSFER 0 IU BA Bastion, TR1 Mule
+    TRANSFER 9 AU BA Bastion, TR1 Mule
+    TRANSFER 0 CU PL Rustbucket, PL Optimus
+END

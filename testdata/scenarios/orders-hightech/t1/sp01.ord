@@ -1,0 +1,30 @@
+START PRE-DEPARTURE
+    NAME 22 25 25 2 PL Rustbucket
+    NAME 22 25 25 4 PL Coldrock
+    BASE 1 PL Optimus, BAS Early
+END
+
+START JUMPS
+
+END
+
+START PRODUCTION
+    PRODUCTION PL Optimus
+    SHIPYARD
+    BUILD TR24 Hauler
+    BUILD 16 SU TR24 Hauler
+    BUILD 8 GT TR24 Hauler
+    BUILD 10 DR TR24 Hauler
+    BUILD 3 FS TR24 Hauler
+    BUILD 62 SU
+    BUILD 30 JP
+    BUILD 12 TP PL Rustbucket
+    BUILD 18 TP PL Coldrock
+    BUILD 2 TP
+    RECYCLE 1 TP
+END
+
+START POST-ARRIVAL
+    TERRAFORM 5 PL Rustbucket
+    TERRAFORM PL Coldrock
+END

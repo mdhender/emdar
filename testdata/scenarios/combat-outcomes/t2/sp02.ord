@@ -1,0 +1,21 @@
+START PRE-DEPARTURE
+    NAME 16 21 23 3 PL Outpost
+    TRANSFER 10 CU PL The Nest, PL Outpost
+    TRANSFER 5 IU PL The Nest, PL Outpost
+    TRANSFER 5 AU PL The Nest, PL Outpost
+    INSTALL PL Outpost
+END
+
+START JUMPS
+
+END
+
+START PRODUCTION
+    PRODUCTION PL The Nest
+    BUILD CT Two
+    BUILD TR1 Barge
+END
+
+START POST-ARRIVAL
+
+END

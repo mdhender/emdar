@@ -1,0 +1,55 @@
+START PRE-DEPARTURE
+    NAME 22 25 25 2 PL Rustbucket
+    NAME 14 7 25 1 PL Faraway
+    NAME 22 12 31 1 PL Farside
+    TRANSFER x IU PL Optimus, PL Rustbucket
+    TRANSFER -3 IU PL Optimus, PL Rustbucket
+    TRANSFER 5 XX PL Optimus, PL Rustbucket
+    TRANSFER 5 BI PL Optimus, PL Rustbucket
+    TRANSFER 5 PL Optimus, PL Rustbucket
+    TRANSFER 5 IU PL Nowhere, PL Rustbucket
+    TRANSFER 5 IU 22 25 25 3, PL Rustbucket
+    TRANSFER 5 IU 22 25 25, PL Rustbucket
+    TRANSFER 5 IU
+    TRANSFER 0 IU PL Optimus, PL Rustbucket
+    TRANSFER 5 IU PL Optimus, PL Rustbucket
+    TRANSFER 5 IU PL Optimus,
+    TRANSFER 5 MI PL Optimus, PL Rustbucket
+    TRANSFER 5 MA PL Optimus, PL Rustbucket
+END
+
+START JUMPS
+
+END
+
+START PRODUCTION
+    PRODUCTION PL Optimus
+    BUILD 40 IU
+    BUILD 30 AU
+    BUILD 30 CU
+    BUILD 12 PD
+    BUILD TR1 Mule
+END
+
+START POST-ARRIVAL
+    TRANSFER 0 IU TR1 Mule, PL Optimus
+    TRANSFER 1 IU TR1 Mule, PL Optimus
+    TRANSFER 3 CU PL Optimus, TR1 Mule
+    TRANSFER 4 MI PL Optimus TR1 Mule
+    TRANSFER 50 IU TR1 Mule, PL Rustbucket
+    TRANSFER 2 PD TR1 Mule,
+    TRANSFER 1 PD TR1 Mule
+    TRANSFER 1 IU TR1 Mule
+    TRANSFER 500 PD TR1 Mule;
+    TRANSFER 1 CU TR1 Mule,
+    TRANSFER 1 IU PL Optimus, PL Nowhere
+    TRANSFER 99 AU PL Optimus, TR1 Mule
+    TRANSFER 0 AU PL Optimus, TR1 Mule
+    TRANSFER 5 AU PL Rustbucket,
+    TRANSFER 5 AU PL Rustbucket
+    TRANSFER 500 AU PL Rustbucket ; nobody has that many
+    TRANSFER 500 AU PL Optimus, PL Rustbucket
+    TRANSFER 1 IU Optimus, Rustbucket
+    TRANSFER 1 IU Optimus, PL Rustbucket
+    TRANSFER 1 IU PL Optimus, Mule
+END

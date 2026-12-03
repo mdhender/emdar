@@ -1,0 +1,37 @@
+START PRE-DEPARTURE
+
+END
+
+START JUMPS
+
+END
+
+START PRODUCTION
+    PRODUCTION PL The Nest
+    BUILD 20 CU PL Outpost
+    BUILD 10 IU PL Outpost
+    BUILD 10 AU PL Outpost
+    BUILD TR2 Mule
+    DEVELOP 30 PL Outpost TR2 Mule
+    DEVELOP 10 PL Outpost TR9 Nope
+    DEVELOP 10 PL Outpost TR2 Mule
+    IBUILD SP Nobody 5 IU
+    IBUILD SP Alderaan 5 IU
+    ICONTINUE SP Alderaan ES Foo
+    CONTINUE ES Foo
+    CONTINUE TR2 Mule
+    BUILD TR2 Mule
+    BUILD XX Foo
+    BUILD TR0 Foo
+    BUILD ES
+    BUILD DD Big
+    BUILD TR6 Big
+    BUILD CT Small, -5
+    BUILD 2000 PD
+    BUILD 5 CU
+    BUILD 0 CU
+END
+
+START POST-ARRIVAL
+
+END

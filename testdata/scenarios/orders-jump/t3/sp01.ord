@@ -1,0 +1,25 @@
+START PRE-DEPARTURE
+
+
+END
+
+START JUMPS
+    JUMP BAS Portal, 20 25 24
+    PJUMP PBS Skiff, 22 25 25, BAS Portal
+    MOVE PBS Skiff, 20 24 20
+    MOVE PBS Skiff, PL Optimus
+    MOVE PBS Skiff, here be dragons
+    MOVE PB Nonesuch, 1 1 1
+    MOVE PBS Skiff 22 25 25
+
+END
+
+START PRODUCTION
+    PRODUCTION PL Optimus
+    BUILD CT Runner
+
+END
+
+START POST-ARRIVAL
+
+END

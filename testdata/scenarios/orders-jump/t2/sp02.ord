@@ -1,0 +1,22 @@
+START PRE-DEPARTURE
+
+
+END
+
+START JUMPS
+    JUMP CT Wanderer, PL Near
+    JUMP CT Wanderer, 1 1 1
+    MOVE CT Wanderer, 17 25 25
+    WORMHOLE CT Wanderer
+
+END
+
+START PRODUCTION
+    PRODUCTION PL The Nest
+    BUILD CT Envoy
+
+END
+
+START POST-ARRIVAL
+
+END

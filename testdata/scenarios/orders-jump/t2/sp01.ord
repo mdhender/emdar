@@ -1,0 +1,35 @@
+START PRE-DEPARTURE
+
+
+END
+
+START JUMPS
+    JUMP PBS Skiff, 20 25 24
+    PJUMP PBS Skiff, 20 25 24, BAS Nowhere
+    PJUMP PBS Skiff, 20 25 24, CT Nowhere
+    PJUMP PBS Skiff, 20 25 24, Nowhere
+    PJUMP PBS Skiff, 20 25 24, PBS Skiff
+    PJUMP PBS Skiff, nowhere at all
+    JUMP PB Nonesuch, 20 25 24
+    MOVE PBS Skiff, 22 25 26
+    MOVE PBS Skiff, 22 25 27
+    PJUMP PBS Skiff, 20 25 24, BAS Nowhere
+    VISITED 20 25 24
+    VISITED 1 1 1
+    VISITED PL Optimus
+    VISITED somewhere
+    WORMHOLE PBS Skiff
+    SCAN PBS Skiff
+    FROBNICATE 1 2 3
+
+END
+
+START PRODUCTION
+    PRODUCTION PL Optimus
+    BUILD BAS Portal, 100
+
+END
+
+START POST-ARRIVAL
+
+END

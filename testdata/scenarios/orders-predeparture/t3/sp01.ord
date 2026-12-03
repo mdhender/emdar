@@ -1,0 +1,21 @@
+START PRE-DEPARTURE
+    BASE PB Dinghy, BA Bastion
+    BASE 2 PB Dinghy, BA Bastion
+    BASE 2 PB Dinghy BA Bastion
+    DESTROY PB Dinghi
+    DESTROY PB Dinghy
+    REPAIR 22 25 25
+END
+
+START JUMPS
+
+END
+
+START PRODUCTION
+    PRODUCTION PL Optimus
+
+END
+
+START POST-ARRIVAL
+
+END

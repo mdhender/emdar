@@ -1,0 +1,22 @@
+START PRE-DEPARTURE
+    ALLY SP Charabon
+    NAME 14 11 9 2 PL Beta
+    DISBAND PL Alpha
+    DEEP TR2 Hauler
+    ORBIT TR2 Hauler
+    DEEP BA Citadel
+    LAND BA Citadel, PL Baar'u'bomba
+END
+
+START JUMPS
+
+END
+
+START PRODUCTION
+    PRODUCTION PL Baar'u'bomba
+
+END
+
+START POST-ARRIVAL
+
+END

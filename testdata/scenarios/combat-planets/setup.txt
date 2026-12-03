@@ -1,0 +1,12 @@
+# combat-planets: Alderaan (SP 1) attacks Bantustan's home system.
+#   ma 100, mi 50, eu 100000 - a battlecruiser and a transport in two turns
+#   ml 100 - enough firepower to bomb a colony flat and a home planet by a third
+#   gv 50  - jumps that do not mis-jump
+#   bi 60  - GW (BI 50), and germ warfare that cannot fail against BI 3
+update species 1 mi 50 ma 100 ml 100 gv 50 bi 60 eu 100000
+
+# Bantustan (SP 2): ls 40 - its colonies on planets 3 and 5 survive
+update species 2 ls 40
+
+# Charabon (SP 3): gv 50 - its picket boat reaches Doop'ov-aci's home system
+update species 3 gv 50

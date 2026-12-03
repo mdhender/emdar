@@ -1,0 +1,17 @@
+START PRE-DEPARTURE
+
+END
+
+START JUMPS
+
+END
+
+START POST-ARRIVAL
+
+END
+
+START PRODUCTION
+    PRODUCTION PL Baar'u'bomba
+    BUILD TR1 Mule                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            
+    BUILD 3 IU
+END

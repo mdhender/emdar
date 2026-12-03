@@ -1,0 +1,4 @@
+# combat-orders: Alderaan (SP 1) and Bantustan (SP 2) each send a ship to the
+# other's home system. gv 30 keeps those jumps from mis-jumping.
+update species 1 gv 30
+update species 2 gv 30

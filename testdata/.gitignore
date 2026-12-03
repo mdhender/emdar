@@ -1,0 +1,16 @@
+# Ignore all test data by default; keep only the committed inputs below.
+*
+!.gitignore
+# Keep the hand-written scenario order fixtures (committed inputs, not
+# generated): testdata/scenarios/<name>/[tN/]sp0X.ord, at any depth.
+!scenarios/
+!scenarios/**/
+!scenarios/**/*.ord
+# ...and a scenario's optional setup.txt (update commands applied before
+# turn 1) and the scenario README.
+!scenarios/**/setup.txt
+!scenarios/README.md
+# ...and the behaviour suite's species configuration (#60, #77), a copy of
+# the C engine's examples/species.cfg that fh sets up every game from.
+!behaviour/
+!behaviour/species.cfg

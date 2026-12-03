@@ -1,0 +1,22 @@
+# orders-hightech: tech levels no species can research in a few turns.
+# Each line is the argument list of one `fh update` command.
+
+# Alderaan (SP 1) is the high-tech species:
+#   ma 60  - SU (MA 20), DR (MA 30), IBUILD/ICONTINUE (MA 25); starbases up to 30 tons
+#   gv 50  - FS (GV 20), JP (GV 25), GT (GV 50); telescope range up to 5 parsecs
+#   bi 100 - TP (BI 40), at 50000/100 = 500 each
+#   mi 60, eu 100000 - pay for the above
+update species 1 mi 60 ma 60 gv 50 bi 100 eu 100000
+
+# Bantustan (SP 2) visits Alderaan and builds for it on a tight budget:
+#   ma 30  - SU (MA 20), IBUILD (MA 25) of DRs (MA 30)
+#   gv 80  - GT (GV 50); higher than Alderaan's, so its ships can detect the telescope
+#   ls 20  - FD (LS 20), for field-distorted ships
+#   mi 30  - budget
+update species 2 mi 30 ma 30 gv 80 ls 20
+
+# Charabon (SP 3): gv 20 - FS (GV 20), with a jump risky enough to use one
+update species 3 gv 20
+
+# Doop'ov-aci (SP 4): gv 0 - "Gravitics tech needed to build FTL ship"
+update species 4 gv 0

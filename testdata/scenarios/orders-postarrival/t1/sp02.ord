@@ -1,0 +1,22 @@
+START COMBAT
+
+END
+
+START PRE-DEPARTURE
+
+END
+
+START JUMPS
+
+END
+
+START PRODUCTION
+    PRODUCTION PL The Nest
+
+END
+
+START POST-ARRIVAL
+    ENEMY 1
+    NEUTRAL SP Alderaan
+    MESSAGE SP Alderaan
+This message has no terminator.

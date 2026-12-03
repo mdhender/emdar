@@ -1,0 +1,26 @@
+START PRE-DEPARTURE
+    NAME 25 15 5 1 PL Gamma
+    NAME 14 11 9 2 PL Foothold
+END
+
+START JUMPS
+    JUMP TR1 Hauler, 14 11 9
+END
+
+START PRODUCTION
+    PRODUCTION PL Nexus Eleven
+    BUILD PB Gnat
+    BUILD TR1 Cargo
+    BUILD 3 CU TR1 Cargo
+    BUILD 2 IU TR1 Cargo
+    UPGRADE TR1 Hauler
+    RECYCLE TR1 Hauler
+    SHIPYARD
+    ESTIMATE SP Doop'ov-aci
+    BUILD 2 IU PL Foothold
+    DEVELOP 10 PL Foothold
+END
+
+START POST-ARRIVAL
+
+END

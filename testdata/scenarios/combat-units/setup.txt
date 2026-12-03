@@ -1,0 +1,12 @@
+# combat-units: Alderaan (SP 1) defends its home system with a starbase that
+# carries forced jump and forced misjump units, and with ambushes.
+#   ma 60, mi 60, eu 100000 - SU (MA 20) and the budget
+#   gv 60 - FM (GV 30) and FJ (GV 40)
+update species 1 mi 60 ma 60 ml 1 gv 60 eu 100000
+
+# Bantustan (SP 2) attacks it:
+#   gv 60 - safe jumps, and the same gravitics as Alderaan, so a forced jump
+#           of an escort succeeds half the time
+#   ls 20 - FD (LS 20), for field-distorted ships
+#   mi 40, ma 40 - a second shipyard and two ships a turn
+update species 2 mi 40 ma 40 ml 30 gv 60 ls 20

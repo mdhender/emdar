@@ -1,0 +1,20 @@
+START PRE-DEPARTURE
+    MESSAGE SP Doop'ov-aci
+A line of text, and then a line that looks like an order:
+  start production
+ZZZ
+
+END
+
+START JUMPS
+
+END
+
+START PRODUCTION
+    PRODUCTION PL Nexus Eleven
+
+END
+
+START POST-ARRIVAL
+
+END

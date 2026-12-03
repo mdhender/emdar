@@ -1,0 +1,41 @@
+START PRE-DEPARTURE
+    ALLY SP Bantustan
+    SEND 1 SP Bantustan
+    MESSAGE SP Bantustan
+We come in peace.
+ZZZ
+
+END
+
+START JUMPS
+
+END
+
+START PRODUCTION
+    PRODUCTION PL Optimus
+    ENEMY SP Bantustan
+    ALLY Bantustam
+    NEUTRAL Bantustan
+
+END
+
+START POST-ARRIVAL
+    ALLY SP Bantustan
+    SEND 10 SP Bantustan
+    TEACH 7 ML SP Bantustan
+    TEACH ML SP Bantustan
+    TEACH ML 6 SP Bantustan
+    TEACH BI 99 SP Bantustan
+    TEACH MI SP Bantustan
+    ENEMY SP Bantustan
+    SEND 5 SP Bantustan
+    TEACH MA SP Bantustan
+    TECH ML SP Bantustan
+    ALLY SP Bantustan
+    SEND 99999 SP Bantustan
+    SEND 5 SP Bantustan
+    MESSAGE SP Bantustan
+Second message, sent after arrival.
+ZZZ
+
+END

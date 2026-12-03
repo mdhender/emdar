@@ -1,0 +1,26 @@
+START PRE-DEPARTURE
+
+END
+
+START JUMPS
+    JUMP PB Gnat, 14 11 9
+    JUMP TR1 Cargo, 14 11 9
+END
+
+START PRODUCTION
+    PRODUCTION PL Nexus Eleven
+    ESTIMATE SP Doop'ov-aci
+    UPGRADE TR1 Hauler
+    RECYCLE TR1 Hauler
+    DEVELOP 10 PL Gamma PB Gnat
+    DEVELOP 10 PL Gamma TR1 Cargo
+    BUILD CT Dart
+    BUILD PB Wasp
+    RESEARCH 99999 GV
+    ESTIMATE SP Doop'ov-aci
+    BUILD ES Broke
+END
+
+START POST-ARRIVAL
+    TEACH GV SP Doop'ov-aci
+END

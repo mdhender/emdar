@@ -1,0 +1,35 @@
+START PRE-DEPARTURE
+    BASE 99 TR24 Hauler, BAS Scope
+    BASE 1 TR24 Hauler, BAS Portal
+    BASE 16 TR24 Hauler, BAS Scope
+    BASE 0 TR24 Hauler, BAS Scope
+    TRANSFER 8 GT TR24 Hauler, BAS Scope
+    REPAIR BAS Scope
+END
+
+START JUMPS
+    JUMP TR20 Plow, 20 21 26
+END
+
+START PRODUCTION
+    PRODUCTION PL Optimus
+    INTERCEPT 5000
+    IBUILD SP Charabon 1 SU
+    IBUILD SP Bantustan 1 SU
+    ALLY SP Bantustan
+    IBUILD SP Bantustan 5 PD
+    IBUILD SP Bantustan 2 SU
+    IBUILD SP Bantustan 3 DR
+    IBUILD SP Bantustan CT Gift, 50
+    IBUILD SP Bantustan CT Gift
+    BUILD CT Half, 100
+    BUILD PB Picket
+    BUILD 5 CU PL Rustbucket
+    SHIPYARD
+END
+
+START POST-ARRIVAL
+    TELESCOPE BAS Scope
+    TELESCOPE BAS Scope
+    TELESCOPE BAS Watch
+END

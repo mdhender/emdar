@@ -1,0 +1,22 @@
+START PRE-DEPARTURE
+    BASE 0 CT Hulk, BA Bastion
+    DEEP CT Hulk
+    LAND CT Hulk, PL Optimus
+    ORBIT CT Hulk, 3
+    REPAIR CT Hulk
+    SCAN CT Hulk
+    UNLOAD CT Hulk
+END
+
+START JUMPS
+
+END
+
+START PRODUCTION
+    PRODUCTION PL Optimus
+    BUILD PB Dinghy
+END
+
+START POST-ARRIVAL
+
+END

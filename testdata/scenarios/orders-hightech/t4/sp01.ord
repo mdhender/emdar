@@ -1,0 +1,39 @@
+START PRE-DEPARTURE
+    REPAIR TR24 Hauler, 1
+    REPAIR TR24 Hauler, 0
+    REPAIR TR24 Hauler
+    REPAIR CT Half
+    REPAIR BAS Portal
+    REPAIR BAS Portal, 5
+    TRANSFER 1 DR PL Optimus, BAS Portal
+    REPAIR BAS Portal
+    REPAIR BAS Portal, 2
+    REPAIR BAS Portal, 0
+    REPAIR 1 1 1
+    REPAIR 22 25 25 1
+    BASE 1 CT Half, BAS Reuse
+    BASE 3 PL Optimus, BAS Reuse
+    TRANSFER 1 DR PL Optimus, BAS Reuse
+    NAME 20 21 26 1 PL Thinair
+    TRANSFER 3 TP TR20 Plow, PL Thinair
+END
+
+START JUMPS
+    JUMP TR24 Hauler, 16 21 23
+    JUMP TR20 Plow, PL Optimus
+END
+
+START PRODUCTION
+    PRODUCTION PL Optimus
+    BUILD PB Medic
+    BUILD 1 DR PB Medic
+    ICONTINUE SP Bantustan CT Half
+    ICONTINUE SP Bantustan BAS Reuse, 100
+    SHIPYARD
+END
+
+START POST-ARRIVAL
+    TERRAFORM PL Thinair
+    TELESCOPE BAS Scope
+    TELESCOPE BAS Watch
+END

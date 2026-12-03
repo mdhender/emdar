@@ -1,0 +1,34 @@
+START PRE-DEPARTURE
+
+END
+
+START JUMPS
+
+END
+
+START PRODUCTION
+    PRODUCTION PL Optimus
+    BUILD BA Bastion, 0
+    BUILD BA Bastion, 0
+    BUILD BA Bastion, 100
+    BUILD ES Partial, 50
+    BUILD CT Third
+    BUILD 2 IU ES Partial
+    BUILD 5 IU BA Bastion
+    UPGRADE BA Bastion
+    UPGRADE ES Partial
+    UPGRADE ES Nothing
+    RECYCLE ES Nothing
+    RECYCLE 3 PD
+    RECYCLE 0 IU
+    RECYCLE 99 AU
+    RECYCLE -1 AU
+    RECYCLE 5 ZZ
+    RECYCLE 0 SU
+    RECYCLE 1 AU
+    SHIPYARD
+END
+
+START POST-ARRIVAL
+
+END

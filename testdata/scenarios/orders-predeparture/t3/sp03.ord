@@ -1,0 +1,25 @@
+START PRE-DEPARTURE
+    NAME 14 11 9 3 PL Prize
+    LAND TR1 Envoy, PL Prize
+    ORBIT TR1 Envoy, PL Prize
+    UNLOAD TR1 Envoy
+    INSTALL 1 IU PL Prize
+    LAND TR1 Envoy, 3
+    NAME 14 11 9 1 PL Annex
+    ORBIT TR1 Envoy, PL Annex
+    UNLOAD TR1 Envoy
+    LAND TR1 Envoy, 1
+END
+
+START JUMPS
+
+END
+
+START PRODUCTION
+    PRODUCTION PL Nexus Eleven
+
+END
+
+START POST-ARRIVAL
+    LAND TR1 Envoy, 3
+END
