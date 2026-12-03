@@ -1,4 +1,4 @@
-package fh
+package emdar
 
 import (
 	"github.com/maloquacious/semver"
