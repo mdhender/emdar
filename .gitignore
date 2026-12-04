@@ -4,6 +4,7 @@
 *.exe
 *.gz
 *.out
+*.prompt.md
 *.swp
 *.tar
 *.tgz
