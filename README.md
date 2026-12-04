@@ -82,4 +82,5 @@ The game engine, domain model, behaviour suite, and effective-dated temporal wor
 Because those packages live under `internal/` in `fh`, they are extracted directly into `emdar` and trimmed of the legacy single-game stores (`binary`, `json`, `game.db`) and web-server account/session tables.
 
 Far Horizons was originally created by Bruce A. Holloway and maintained by the PBEM community at [github.com/playbymail/Far-Horizons](https://github.com/playbymail/Far-Horizons).
+The player manual, by Rick Morneau, is in that repository under [doc/manual](https://github.com/playbymail/Far-Horizons/tree/main/doc/manual), as HTML, PDF and reStructuredText.
 See [LICENSE](LICENSE) for license details.
