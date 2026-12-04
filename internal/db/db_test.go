@@ -31,8 +31,8 @@ func TestCreateAndOpenPersistent(t *testing.T) {
 	if err != nil {
 		t.Fatalf("SchemaVersion: %v", err)
 	}
-	if ver != "2" {
-		t.Fatalf("SchemaVersion = %q, want 2", ver)
+	if ver != "1" {
+		t.Fatalf("SchemaVersion = %q, want 1", ver)
 	}
 	if err := d.Close(); err != nil {
 		t.Fatalf("Close: %v", err)

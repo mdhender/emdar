@@ -44,7 +44,8 @@ tools/                # shared assets (e.g. noorders.txt) and reusable scripts
 - **Database identity:** persistent databases are always `emdar.db` in an existing, writable directory with SQLite `application_id` `0x454D4452` (`EMDR`).
   `db.Open` never creates directories or files; `db.Create` creates `emdar.db` in an existing directory.
   Tests use `db.OpenMemory("")` for isolated parallel in-memory databases.
-- **Migrations:** append-only in `internal/db/schema.go`; never edit or reorder a released migration.
+- **Migrations:** while emdar is in alpha, change `schemaV1` in `internal/db/schema.go` directly instead of adding a migration, and rebuild existing databases.
+  After alpha, migrations are append-only; never edit or reorder a released migration.
 - **Schema rules:**
   - Effective-dated point rows keyed by `turn_no` and read with `MAX(turn_no) <= :turn` (settled decision in `docs/temporal-data.md`; do not reopen).
   - No JSON columns; vectors are row-per-element tables and bitfields are relation tables.

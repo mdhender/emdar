@@ -2,9 +2,11 @@ package db
 
 import "zombiezen.com/go/sqlite/sqlitemigration"
 
-// schema is emdar's multi-game temporal SQLite schema. Migrations are only
-// ever appended, never edited or reordered once released; PRAGMA user_version
-// records how many have run.
+// schema is emdar's multi-game temporal SQLite schema. PRAGMA user_version
+// records how many migrations have run. Until emdar leaves alpha, schema
+// changes go into schemaV1 directly and databases are rebuilt; once it
+// leaves alpha, migrations are only ever appended, never edited or
+// reordered once released.
 //
 // The world_* tables hold each game's model.World at every turn using
 // effective-dated point rows (turn_no read with MAX(turn_no) <= :turn).
@@ -13,7 +15,6 @@ var schema = sqlitemigration.Schema{
 	AppID: ApplicationID,
 	Migrations: []string{
 		schemaV1,
-		schemaV2,
 	},
 }
 
@@ -495,12 +496,10 @@ CREATE TABLE world_report (
   FOREIGN KEY (game_id, turn_no) REFERENCES turn(game_id, turn_no) ON DELETE CASCADE,
   FOREIGN KEY (game_id, species_id) REFERENCES species(game_id, id)
 ) WITHOUT ROWID;
-`
 
-// schemaV2 adds gamemaster corrections. A correction is kept apart from the
-// world tables so that discarding a candidate does not remove it; every run
-// of its turn applies it to the world before the first phase.
-const schemaV2 = `
+-- Gamemaster corrections are kept apart from the world tables so that
+-- discarding a candidate does not remove them; every run of their turn
+-- applies them to the world before the first phase.
 -- A gamemaster's correction to a species for a turn: one field set to one
 -- value, as engine.UpdateSpecies takes them (mi ma ml gv ls bi eu hp
 -- govt-type). A run of the turn applies the turn's active corrections in id
