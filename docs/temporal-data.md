@@ -1,13 +1,13 @@
-# Temporal data: effective-dated world tables (#62)
+# Temporal data: effective-dated world tables
 
-How `farhorizons.db` keeps every turn of every game without copying the world for each turn.
+How `emdar.db` keeps every turn of every game without copying the world for each turn.
 The first half is background on temporal tables in general.
-The second half covers how this project uses them, in `internal/data/serverdb/schema_games.go` (migration 3, `gamesMigration`) and its tests in `schema_games_test.go`.
+The second half covers how this project uses them, in `internal/db/schema.go` (`schemaV1`) and the temporal store in `internal/db/world.go`, with their tests in `internal/db`.
 The last section records why rows carry one `turn_no` and are read with `MAX(turn_no)` instead of a `from_turn`/`end_turn` interval.
 That decision is settled.
 
-This document covers the server database only.
-The command line's `game.db` (`internal/data/store`) keeps one game's current state and does not date its rows.
+The design and the decision record come from [playbymail/fh](https://github.com/playbymail/fh), where they were made for its server database (fh#62).
+Issue numbers written `fh#N` refer to that repository; a bare `#N` is an emdar issue.
 
 ## Background: temporal and effective-dated tables
 
@@ -105,13 +105,13 @@ There is no transaction-time axis on the world rows, for the following reasons:
 - A released turn's rows are never written again, so what the database said about turn T once T was released is what it says now.
   Valid time and "what we believed" cannot diverge for released turns.
 - The open turn's rows are working data that nobody has been shown as fact, so replacing them needs no history.
-- When something did happen to a turn, the record is kept in other tables: `turn.released_at`/`released_by`, and `turn_run`, `turn_run_step` and `turn_run_orders` (with `is_active = 0` on a discarded run).
+- When something did happen to a turn, the record is kept in other tables: `turn.released_at`, and `turn_run`, `turn_run_step` and `turn_run_orders` (with `is_active = 0` on a discarded run).
 - A correction to the game state is a `turn_correction` row for the open turn, never an edit to a released one.
   Every run of the open turn applies the turn's active corrections before its first phase, so they become part of the candidate and, once the turn is released, part of its history (see [Gamemaster corrections](#gamemaster-corrections)).
 
 ### The as-of query
 
-The schema comment on `gamesMigration` states the rule: the row in effect at turn T is the one with the greatest `turn_no` that is not after T.
+The comment on `schema` in `internal/db/schema.go` states the rule: the row in effect at turn T is the one with the greatest `turn_no` that is not after T.
 
 ```sql
 SELECT * FROM world_ship s
@@ -127,9 +127,9 @@ The correlated subquery is therefore a seek on the primary key and not a scan.
 On SQLite 3.46, `EXPLAIN QUERY PLAN` reports `SEARCH ... USING PRIMARY KEY (game_id=? AND species_id=? AND idx=? AND turn_no<?)` for it.
 The same primary key makes "one row per entity per turn" a uniqueness rule the database enforces, so the as-of answer is never ambiguous.
 
-The tests build this query generically.
-`asOf` in `schema_games_test.go` takes any table whose key ends in `turn_no` (`datedTables`) and correlates on the rest of the key.
-Server code should do the same, either with one helper that generates the query from a table's key or with a `ROW_NUMBER()`/`LEAD()` form for bulk loads.
+The store builds this query generically.
+`worldTable.asOfQuery` in `internal/db/world.go` generates it from a table's key and correlates on every key column but `turn_no`.
+New code should do the same, either with that helper or with a `ROW_NUMBER()`/`LEAD()` form for bulk loads.
 It should not hand-write a variant for each table.
 
 Players read as of the **last released turn**.
@@ -157,8 +157,7 @@ They are the only record of what a species has scanned and which wormhole destin
 A message is written once, in the turn it was sent, and its number is never reused.
 The messages known at turn T are the ones with `turn_no <= T`.
 
-Outside the world tables, `species_player` is dated the same way: the account playing a species from a turn on, so control can pass to another account without losing who played earlier turns.
-The undated `species` row is the anchor that orders and world rows refer to.
+Outside the world tables, the undated `species` row is the anchor that orders and world rows refer to.
 SQLite cannot point a foreign key at a dated row, which is why the anchor table exists.
 
 ### Writing a turn: only what changed
@@ -175,7 +174,7 @@ Ending something is never a delete and never an update of an older row:
   An element with no row in effect is zero.
 - **Slots** (`world_nampla`, `world_ship`) follow the engine: it only appends positions and marks one it no longer uses with `pn 99`, so a destroyed ship is a new row with `pn 99`.
 - **Relations** get a row with `is_active = 0` from the turn they stop holding.
-  The turn a relation first held is its least `turn_no` with `is_active = 1` among released turns (`TestKnowledgeByTurn`).
+  The turn a relation first held is its least `turn_no` with `is_active = 1` among released turns.
 
 Turn 0 is setup: its rows are the full initial world, and every later turn writes only changes relative to it.
 
@@ -186,15 +185,14 @@ The open turn's world rows are working data: what setup builds during turn 0, an
 `emdar setup all` builds turn 0 in a private in-memory database with the same engine steps as `setup galaxy`, `templates` and `species`, and `DB.SaveSetup` then writes the species anchors, the fixed tables and turn 0's rows in one transaction (#1).
 A setup that fails leaves the game as `game create` made it, and one that succeeds replaces any earlier setup of the open turn 0, removing species anchors it no longer has.
 
-- **Discarding a candidate** deletes the open turn's rows from every world table that has a `turn_no`: `DELETE FROM <table> WHERE game_id = ? AND turn_no = ?`.
+- **Discarding a candidate** (`DB.DiscardTurn`) deletes the open turn's rows from every world table that has a `turn_no` (`worldTurnTables`): `DELETE FROM <table> WHERE game_id = ? AND turn_no = ?`.
   Nothing else changes, because no earlier row was touched when the candidate was written.
   The as-of state at that turn falls back to the state as released.
   The run's record stays, with `turn_run.is_active = 0`.
-  `TestDiscardAndRelease` checks that turn 0's rows and the as-of state are unchanged afterwards.
-  `species_player` rows are not part of a candidate, and a discard leaves them.
-- **Releasing** sets `turn.released_at` and `released_by`.
-  From then on nothing writes to that turn's rows.
-  This is a rule for the server code: the schema has no trigger for it.
+  `TestMultiGameTemporalLifecycle` checks that the as-of state falls back to the released turn afterwards.
+- **Releasing** (`DB.ReleaseTurn`) sets `turn.released_at`.
+  From then on nothing writes to that turn's rows: the store refuses with `ErrTurnReleased`.
+  This is a rule in Go code: the schema has no trigger for it.
 
 Because a run of the open turn starts by discarding the previous candidate, anything written straight into the open turn's world rows is lost when the turn runs.
 That is why gamemaster corrections are not world rows.
@@ -219,37 +217,37 @@ Running single phases (`emdar run <phase>`) works on the existing candidate and 
 
 ### Rules this builds on
 
-Those rules are in `CLAUDE.md` and the `gamesMigration` comment, and every server migration follows them:
+Those rules are in `AGENTS.md` and the comments in `internal/db/schema.go`, and every schema change follows them:
 
 - **Effective dating, not copies.** State that changes over a game's turns is dated rows keyed by `turn_no`, never a snapshot per turn.
 - **No JSON columns.** A vector is a table with a row per element, and a bitfield is a table with a row per related pair.
   This is what lets each element be dated on its own.
-- **No `CHECK` constraints.** The database holds keys, uniqueness and references, and valid values are the engine's and the server's business.
+- **No `CHECK` constraints.** The database holds keys, uniqueness and references, and valid values are the Go code's business.
 - **Soft deletion** with `is_active = 0`.
 - **IDs are never reused** (`AUTOINCREMENT`).
 
 ### Status
 
-The store reads and writes a world: `internal/data/serverdb/world.go` is the temporal-store adapter of #95.
+The store reads and writes a world: `internal/db/world.go` is the temporal-store adapter.
 `DB.WorldStore(gameID, turnNo)` returns the engine's store (`store.Store`) for one game at one turn.
 `LoadWorld` reads the state as of that turn, with one as-of query built from each table's key (`worldTable.asOfQuery`).
 `IngestWorld` deletes the open turn's rows and writes them again as what differs from the state as of the turn before, and refuses a released turn (`ErrTurnReleased`).
 It does not make `species` rows: every species of the world must already have one with its `species_no`.
-`world_test.go` plays every game of the behaviour suite through this store and the command line's and compares the two worlds after every phase.
+The behaviour suite (`internal/engine/behaviour`) plays its games through this store on an in-memory database (`db.OpenMemory`).
 
 Two things to know about what a turn writes:
 
 - Setup leaves every planet's economic efficiency at zero and turn 1 sets it, so turn 1 has a `world_planet` row for every planet.
   From turn 2 a planet has a row only when it changed.
 - The logs and the transactions belong to their turn, so a world loaded for a new turn has neither.
-  That is the close-the-turn step of #78; `engine.CloseTurn` does the same for the command line's stores and must not be called on a `WorldStore`.
+  That is the close-the-turn step (fh#78); `engine.CloseTurn` does the same for in-memory worlds and must not be called on a `WorldStore`.
 
-Still to come, with their issues: creating games and their turns (#84), species rows (#85, #87), stored orders (#93), turn runs and their records (#95), and release with the stored reports (#96).
-Discarding a candidate is `deleteTurnRows`; nothing calls it outside the tests yet.
+Games, species, stored orders, turn runs with their records, release and stored reports are all in place (`internal/db/games.go`, `world.go` and `cmd/emdar`).
+Discarding a candidate is `deleteTurnRows`, which `DiscardTurn` and every save of the open turn call.
 
 ## Decision record: `turn_no` with `MAX(...)`, not `from_turn`/`end_turn`
 
-**Status: decided and settled (2026-12-01, commit `30f73d1`, #62).
+**Status: decided and settled (2026-12-01, fh commit `30f73d1`, fh#62).
 Do not reopen it.**
 
 The owner asked for "effective dated tables with turns instead of whole world copies".
@@ -273,7 +271,7 @@ Ending an entity is a new row (`is_active = 0`, `pn 99`, or a zero value), never
 - **A column named `as_of_turn` or `from_turn`** for the same single value.
   "As of" names the query's parameter, not a property of the row: a row is not "as of" a turn, it took effect in one.
   `turn_no` is also the key of `turn`, follows the `*_no` naming rule, and is the same name in dated, relation and one-turn tables.
-  That shared name is what makes "every world table with a `turn_no`" one well-defined set for discard (`turnTables` in the tests).
+  That shared name is what makes "every world table with a `turn_no`" one well-defined set for discard (`worldTurnTables`).
 - **Whole-world copies per turn.** This was the design before the owner's request, and the request rejected it.
 
 ### Reasons
@@ -284,7 +282,7 @@ Ending an entity is a new row (`is_active = 0`, `pn 99`, or a zero value), never
 2. **Discarding a candidate is one delete per table.** With point rows a discard is `DELETE ... WHERE turn_no = :open`, and the released state is back exactly as it was.
    With intervals a discard also has to find and reopen every row the candidate closed (`UPDATE ... SET end_turn = NULL WHERE end_turn = :open`).
    If one table is missed, the history has a gap.
-   Runs are expected to be discarded and rerun (#95), so this path is not rare.
+   Runs are expected to be discarded and rerun (fh#95), so this path is not rare.
 3. **The cascade is safe.** Every dated table's `(game_id, turn_no)` cascades from `turn`.
    With an `end_turn` foreign key, deleting an open turn would either cascade into the released row it closed (deleting history) or need `SET NULL` to reopen it silently.
    Point rows have one turn reference with one obvious meaning.
@@ -295,13 +293,13 @@ Ending an entity is a new row (`is_active = 0`, `pn 99`, or a zero value), never
 5. **The writer is simple.** Saving a turn is "insert a row for each key whose value changed", with no read-modify-write of older rows and no ordering between closing and inserting.
 6. **The read cost is small and indexed.** The `MAX` subquery is a primary-key seek on `WITHOUT ROWID` tables, as checked with `EXPLAIN QUERY PLAN`.
    A whole world is a few thousand rows, and a turn writes only the part that changed.
-   The query is wordier than a range test, and the remedy is one shared helper that builds it from the table's key (as `asOf` does in the tests), not a second column.
-7. **It matches the rest of the schema.** `species_player`, the relation tables with `is_active`, and soft deletion all use the same "a later row supersedes an earlier one" rule.
+   The query is wordier than a range test, and the remedy is one shared helper that builds it from the table's key (`worldTable.asOfQuery`), not a second column.
+7. **It matches the rest of the schema.** The relation tables with `is_active`, and soft deletion, use the same "a later row supersedes an earlier one" rule.
 
 ### What this costs, accepted
 
 - Reading "until when" a row held needs the next row (`LEAD(turn_no) OVER (PARTITION BY key ORDER BY turn_no)`) instead of a stored column.
-  Historical pages (#97, #103) compute it.
+  Historical reads compute it (fh#97, fh#103).
 - An ended entity still takes a row that carries the entity's columns (a tombstone).
   The rows are small, and they are rare.
 - The as-of query is verbose.
