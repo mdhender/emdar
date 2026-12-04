@@ -325,6 +325,7 @@ func TestStaleScan(t *testing.T) {
 		far := w.Systems[1] // 5 5 5
 		far.Planets[0].MiningDifficulty = 150 + 10*turn
 		far.Planets[0].EconEfficiency = 80 + turn
+		far.Planets[1].EconEfficiency = 90 + turn
 		// Reset scan state for far, then record scans on turn 1 and turn 3.
 		far.ScannedBy = [model.NumContactWords]uint32{}
 		far.ScannedTurn = [model.MaxSpecies]int{}
@@ -350,29 +351,30 @@ func TestStaleScan(t *testing.T) {
 	}
 
 	// Turn 2: species 1 last scanned 5 5 5 on turn 1, so both emdar.scan and
-	// emdar.scans must return turn 1's planet values (MD 160, EE 81), not turn 2's.
+	// emdar.scans must return turn 1's planet values (MD 160 on planet 1, EE 91
+	// on colonized planet 2, and None for EE on uncolonized planet 1).
 	got, err := runWith(1, `
 sc = emdar.scan(5, 5, 5, as_of = 2)
 all = [x for x in emdar.scans(as_of = 2) if x.x == 5][0]
-print(sc.scanned_turn, sc.planets[0].mining_difficulty, sc.planets[0].econ_efficiency)
-print(all.scanned_turn, all.planets[0].mining_difficulty, all.planets[0].econ_efficiency)
+print(sc.scanned_turn, sc.planets[0].mining_difficulty, sc.planets[0].econ_efficiency, sc.planets[1].econ_efficiency)
+print(all.scanned_turn, all.planets[0].mining_difficulty, all.planets[0].econ_efficiency, all.planets[1].econ_efficiency)
 `)
 	if err != nil {
 		t.Fatalf("turn 2 species scan failed: %v", err)
 	}
-	if want := lines("1 160 81", "1 160 81"); got != want {
+	if want := lines("1 160 None 91", "1 160 None 91"); got != want {
 		t.Errorf("turn 2 species scan: got %q, want %q", got, want)
 	}
 
 	// Turn 3: species 1 re-scanned 5 5 5 on turn 3, so it sees turn 3's values.
 	got, err = runWith(1, `
 sc = emdar.scan(5, 5, 5, as_of = 3)
-print(sc.scanned_turn, sc.planets[0].mining_difficulty, sc.planets[0].econ_efficiency)
+print(sc.scanned_turn, sc.planets[0].mining_difficulty, sc.planets[0].econ_efficiency, sc.planets[1].econ_efficiency)
 `)
 	if err != nil {
 		t.Fatalf("turn 3 species scan failed: %v", err)
 	}
-	if want := lines("3 180 83"); got != want {
+	if want := lines("3 180 None 93"); got != want {
 		t.Errorf("turn 3 species scan: got %q, want %q", got, want)
 	}
 
@@ -388,6 +390,58 @@ print(sp.scanned_turn, sp.planets[0].mining_difficulty, sp.planets[0].econ_effic
 	}
 	if want := lines("None 170 82", "1 170 82"); got != want {
 		t.Errorf("turn 2 gm scan: got %q, want %q", got, want)
+	}
+}
+
+func TestScanEconEfficiencyMasking(t *testing.T) {
+	// In species scope, econ_efficiency is shown only on planets where the
+	// species has a populated colony, not on unpopulated, uncolonized, or
+	// alien-colonized planets.
+	load := func(_ context.Context, turn int) (*model.World, error) {
+		w := testWorld(turn)
+		// Add an unpopulated named planet for species 1 on home1 planet 2,
+		// and let species 1 scan home2 (which has species 2's populated colony).
+		sp1 := w.Species[0]
+		sp1.Namplas = append(sp1.Namplas, &model.Nampla{
+			Name: "Claim", X: 1, Y: 1, Z: 1, PN: 2, Status: model.Colony,
+		})
+		sp1.NumNamplas = len(sp1.Namplas)
+		w.Systems[0].Planets[1].EconEfficiency = 77
+		w.Systems[2].RecordScan(1, 0)
+		w.Systems[2].Planets[0].EconEfficiency = 88
+		return w, nil
+	}
+	runWith := func(species int, src string) string {
+		t.Helper()
+		h := script.New(game, load, species)
+		var out bytes.Buffer
+		h.SetOutput(&out)
+		if err := h.Run(t.Context(), "test.star", src, nil); err != nil {
+			t.Fatalf("species %d failed: %v", species, err)
+		}
+		return out.String()
+	}
+
+	// Species 1: home1 pn 1 (populated) -> 100; home1 pn 2 (unpopulated claim) -> None;
+	// far pn 1 (uncolonized) -> None; far pn 2 (populated Pit) -> 100;
+	// home2 pn 1 (species 2 colony) -> None.
+	got := runWith(1, `
+print([p.econ_efficiency for p in emdar.scan(1, 1, 1).planets])
+print([p.econ_efficiency for p in emdar.scan(5, 5, 5).planets])
+print([p.econ_efficiency for p in emdar.scan(9, 9, 9).planets])
+`)
+	if want := lines("[100, None]", "[None, 100]", "[None]"); got != want {
+		t.Errorf("species 1 econ_efficiency: got %q, want %q", got, want)
+	}
+
+	// Gamemaster sees econ_efficiency on every planet.
+	got = runWith(0, `
+print([p.econ_efficiency for p in emdar.scan(1, 1, 1).planets])
+print([p.econ_efficiency for p in emdar.scan(5, 5, 5).planets])
+print([p.econ_efficiency for p in emdar.scan(9, 9, 9).planets])
+`)
+	if want := lines("[100, 77]", "[100, 100]", "[88]"); got != want {
+		t.Errorf("gm econ_efficiency: got %q, want %q", got, want)
 	}
 }
 

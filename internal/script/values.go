@@ -305,12 +305,16 @@ func (h *Host) scanValue(w *model.World, s *model.System, sp *model.Species, sca
 			lsn = starlark.MakeInt(engine.LifeSupportNeeded(sp, home, p))
 		}
 		var named []starlark.Value
+		hasPopulated := false
 		for _, other := range w.Species {
 			if h.species != 0 && other.ID != h.species {
 				continue
 			}
 			for _, np := range other.Namplas[:other.NumNamplas] {
 				if np.PN == pn && np.X == s.X && np.Y == s.Y && np.Z == s.Z {
+					if h.species != 0 && np.Status&model.Populated != 0 {
+						hasPopulated = true
+					}
 					named = append(named, newStruct(starlark.StringDict{
 						"species": starlark.MakeInt(other.ID),
 						"name":    starlark.String(np.Name),
@@ -319,6 +323,10 @@ func (h *Host) scanValue(w *model.World, s *model.System, sp *model.Species, sca
 				}
 			}
 		}
+		econEff := starlark.Value(starlark.None)
+		if h.species == 0 || hasPopulated {
+			econEff = starlark.MakeInt(p.EconEfficiency)
+		}
 		planets[i] = newStruct(starlark.StringDict{
 			"pn":                starlark.MakeInt(pn),
 			"diameter":          starlark.MakeInt(p.Diameter),
@@ -326,7 +334,7 @@ func (h *Host) scanValue(w *model.World, s *model.System, sp *model.Species, sca
 			"temperature_class": starlark.MakeInt(p.TemperatureClass),
 			"pressure_class":    starlark.MakeInt(p.PressureClass),
 			"mining_difficulty": starlark.MakeInt(p.MiningDifficulty),
-			"econ_efficiency":   starlark.MakeInt(p.EconEfficiency),
+			"econ_efficiency":   econEff,
 			"gases":             starlark.NewList(gases),
 			"lsn":               lsn,
 			"named":             starlark.NewList(named),

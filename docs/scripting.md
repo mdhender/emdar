@@ -436,7 +436,8 @@ In the gamemaster scope, `planets` come from `as_of`, and `scanned_turn` is the 
 | --- | --- |
 | `pn` | planet number |
 | `diameter`, `gravity`, `temperature_class`, `pressure_class` | physical data |
-| `mining_difficulty`, `econ_efficiency` | economic data |
+| `mining_difficulty` | mining difficulty |
+| `econ_efficiency` | economic efficiency; in a species scope, `None` unless the species has a populated colony on the planet |
 | `gases` | list of `struct(gas, percent)` |
 | `lsn` | life support the species needs there; `None` when there is no species |
 | `named` | list of `struct(species, name, kind)` of the named planets there the scope may see |
