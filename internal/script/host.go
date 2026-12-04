@@ -52,12 +52,13 @@ type Game struct {
 // world it is given.
 type Loader func(ctx context.Context, turn int) (*model.World, error)
 
-// KnowledgeProvider supplies species-scoped scan and wormhole observations as
+// KnowledgeProvider supplies species-scoped scan, wormhole and visit events as
 // of a turn without exposing other species' or omniscient world state.
 type KnowledgeProvider interface {
 	LatestSystemScan(ctx context.Context, speciesNo, x, y, z, turn int) (model.SystemScan, bool, error)
 	LatestSystemScans(ctx context.Context, speciesNo, turn int) ([]model.SystemScan, error)
 	LatestWormholeDests(ctx context.Context, speciesNo, turn int) ([]model.WormholeDest, error)
+	SystemVisits(ctx context.Context, speciesNo, turn int) ([]model.SystemVisit, error)
 }
 
 // Host runs scripts against one game under a fixed scope: the gamemaster
@@ -407,12 +408,21 @@ func (h *Host) systems(_ *starlark.Thread, fn *starlark.Builtin, args starlark.T
 	for _, wh := range whs {
 		wormholesByCoord[[3]int{wh.X, wh.Y, wh.Z}] = wh
 	}
+	visits, err := kp.SystemVisits(h.ctx, viewer, turn)
+	if err != nil {
+		return nil, fmt.Errorf("%s: load visits for turn %d: %w", fn.Name(), turn, err)
+	}
+	visitsByCoord := make(map[[3]int]model.SystemVisit, len(visits))
+	for _, v := range visits {
+		visitsByCoord[[3]int{v.X, v.Y, v.Z}] = v
+	}
 	out := make([]starlark.Value, len(w.Systems))
 	for i, s := range w.Systems {
 		coord := [3]int{s.X, s.Y, s.Z}
 		sc, hasScan := scansByCoord[coord]
 		wh, hasWH := wormholesByCoord[coord]
-		out[i] = speciesSystemValue(viewer, s, sc, hasScan, wh, hasWH)
+		v, visited := visitsByCoord[coord]
+		out[i] = speciesSystemValue(s, sc, hasScan, wh, hasWH, v, visited)
 	}
 	return starlark.NewList(out), nil
 }

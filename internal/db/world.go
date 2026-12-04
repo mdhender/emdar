@@ -64,7 +64,6 @@ var (
 	tblPoisonGas  = &worldTable{name: "world_species_poison_gas", sparse: true, key: []string{"species_id", "slot"}, cols: []string{"gas"}}
 	tblTech       = &worldTable{name: "world_species_tech", sparse: true, key: []string{"species_id", "tech"},
 		cols: []string{"level", "init_level", "knowledge", "eps"}}
-	tblVisit   = &worldTable{name: "world_system_visit", sparse: true, key: []string{"species_id", "x", "y", "z"}, cols: []string{"is_active"}}
 	tblContact = &worldTable{name: "world_species_contact", sparse: true, key: []string{"species_id", "contact_id"}, cols: []string{"is_active"}}
 	tblAlly    = &worldTable{name: "world_species_ally", sparse: true, key: []string{"species_id", "ally_id"}, cols: []string{"is_active"}}
 	tblEnemy   = &worldTable{name: "world_species_enemy", sparse: true, key: []string{"species_id", "enemy_id"}, cols: []string{"is_active"}}
@@ -87,7 +86,7 @@ var worldFixedTables = []*worldTable{tblSystem, tblTemplatePlanet, tblTemplateGa
 // worldDatedTables are the world tables read as of a turn.
 var worldDatedTables = []*worldTable{
 	tblGalaxy, tblPlanet, tblPlanetGas, tblSpecies, tblNeutralGas, tblPoisonGas, tblTech,
-	tblVisit, tblContact, tblAlly, tblEnemy, tblNampla, tblNamplaItem, tblShip, tblShipItem,
+	tblContact, tblAlly, tblEnemy, tblNampla, tblNamplaItem, tblShip, tblShipItem,
 }
 
 // worldTurnTables names every world table whose rows belong to a turn.
@@ -95,6 +94,7 @@ var worldTurnTables = func() []string {
 	names := []string{
 		"world_message", "world_species_log", "world_transaction", "world_location", "world_report",
 		"knowledge_planet_scan_gas", "knowledge_planet_scan", "knowledge_system_scan", "knowledge_wormhole_dest",
+		"knowledge_system_visit",
 	}
 	for _, t := range worldDatedTables {
 		names = append(names, t.name)
@@ -350,11 +350,6 @@ func worldRows(w *model.World, ids speciesIDs) (map[string][]worldRow, error) {
 		rows[tblContact.name] = append(rows[tblContact.name], relations(sk, sp.Contact, ids, w)...)
 		rows[tblAlly.name] = append(rows[tblAlly.name], relations(sk, sp.Ally, ids, w)...)
 		rows[tblEnemy.name] = append(rows[tblEnemy.name], relations(sk, sp.Enemy, ids, w)...)
-		for _, s := range w.Systems {
-			if model.ContactBit(s.VisitedBy, sp.ID-1) {
-				add(tblVisit, append(slices.Clone(sk), k(s.X, s.Y, s.Z)...), ints(1))
-			}
-		}
 		for idx, np := range sp.Namplas {
 			nk := append(slices.Clone(sk), int64(idx))
 			add(tblNampla, nk, append([]any{np.Name}, ints(np.X, np.Y, np.Z, np.PN, np.Status, np.Hiding, np.Hidden,
@@ -493,13 +488,6 @@ func buildWorld(rows map[string][]worldRow, ids speciesIDs) (*model.World, error
 			}
 			model.SetSpeciesBit(rel.bits(sp), other.ID)
 		}
-	}
-	for _, r := range rows[tblVisit.name] {
-		sp, s := species[r.key[0]], systems[[3]int64(r.key[1:4])]
-		if sp == nil || s == nil {
-			return nil, fmt.Errorf("%s %v names a species or a star that is not in the game", tblVisit.name, r.key)
-		}
-		model.SetSpeciesBit(&s.VisitedBy, sp.ID)
 	}
 
 	for _, r := range rows[tblNampla.name] {
@@ -721,6 +709,9 @@ func loadWorld(conn *sqlite.Conn, game int64, turn int) (*model.World, error) {
 		FROM knowledge_wormhole_dest WHERE game_id = ? AND turn_no = ? ORDER BY seq`, at); err != nil {
 		return nil, err
 	}
+	if err := loadVisits(conn, game, turn, w, ids); err != nil {
+		return nil, err
+	}
 
 	w.Resolve()
 	return w, nil
@@ -904,7 +895,7 @@ func writeWorld(conn *sqlite.Conn, game int64, turn int, w *model.World) (err er
 			return fmt.Errorf("write wormhole disclosure %d: %w", seq, err)
 		}
 	}
-	return nil
+	return writeVisits(conn, game, turn, w, ids)
 }
 
 // ErrTurnReleased is the error for writing to or discarding a turn that is released.

@@ -76,6 +76,30 @@ var game = script.Game{ID: 7, Name: "test", Seed: 42, OpenTurn: 3, HasOpenTurn: 
 type memKnowledge struct {
 	scans     []model.SystemScan
 	wormholes []model.WormholeDest
+	visits    []model.SystemVisit
+}
+
+func (k *memKnowledge) SystemVisits(_ context.Context, speciesNo, turn int) ([]model.SystemVisit, error) {
+	var out []model.SystemVisit
+	for _, v := range k.visits {
+		if v.SpeciesID == speciesNo && v.Turn <= turn {
+			out = append(out, v)
+		}
+	}
+	return out, nil
+}
+
+// visitsFromWorld returns a turn-0 visit event for every VisitedBy bit in w.
+func visitsFromWorld(w *model.World) []model.SystemVisit {
+	var out []model.SystemVisit
+	for _, s := range w.Systems {
+		for _, sp := range w.Species {
+			if model.ContactBit(s.VisitedBy, sp.ID-1) {
+				out = append(out, model.SystemVisit{SpeciesID: sp.ID, X: s.X, Y: s.Y, Z: s.Z, Seq: len(out), Source: model.VisitSetup})
+			}
+		}
+	}
+	return out
 }
 
 func (k *memKnowledge) LatestSystemScan(_ context.Context, speciesNo, x, y, z, turn int) (model.SystemScan, bool, error) {
@@ -183,6 +207,7 @@ func testKnowledge() *memKnowledge {
 			scanEventFromSystem(1, 0, 1, w0.Systems[1]),
 			scanEventFromSystem(2, 0, 2, w0.Systems[2]),
 		},
+		visits: visitsFromWorld(w0),
 	}
 }
 
@@ -406,6 +431,7 @@ func TestVisitedWithoutScan(t *testing.T) {
 			scanEventFromSystem(1, 0, 1, w0.Systems[1]),
 			scanEventFromSystem(2, 0, 2, w0.Systems[2]),
 		},
+		visits: visitsFromWorld(w0),
 	}
 	runWith := func(species int, src string) (string, error) {
 		h := script.New(game, load, species)
@@ -444,6 +470,43 @@ print(s.visited, s.planets, (s.wormhole.x, s.wormhole.y, s.wormhole.z), len(emda
 	}
 }
 
+func TestVisitedTurn(t *testing.T) {
+	// visited and visited_turn come from the species' visit events, as of
+	// the turn read: species 1 reached 5 5 5 on turn 2, not before.
+	kp := testKnowledge()
+	kp.visits = []model.SystemVisit{
+		{SpeciesID: 1, X: 1, Y: 1, Z: 1, Turn: 0, Source: model.VisitSetup},
+		{SpeciesID: 1, X: 5, Y: 5, Z: 5, Turn: 2, Source: model.VisitJump},
+		{SpeciesID: 2, X: 9, Y: 9, Z: 9, Turn: 0, Source: model.VisitSetup},
+	}
+	runWith := func(species int, src string) string {
+		t.Helper()
+		h := script.New(game, func(_ context.Context, turn int) (*model.World, error) { return testWorld(turn), nil }, species)
+		h.SetKnowledge(kp)
+		var out bytes.Buffer
+		h.SetOutput(&out)
+		if err := h.Run(t.Context(), "test.star", src, nil); err != nil {
+			t.Fatalf("species %d failed: %v", species, err)
+		}
+		return out.String()
+	}
+	src := `
+for t in (1, 2):
+    print([(s.x, s.visited, s.visited_turn) for s in emdar.systems(as_of = t)])
+`
+	want := lines("[(1, True, 0), (5, False, None), (9, False, None)]", "[(1, True, 0), (5, True, 2), (9, False, None)]")
+	if got := runWith(1, src); got != want {
+		t.Errorf("species 1: got %q, want %q", got, want)
+	}
+	gm := strings.ReplaceAll(src, "emdar.systems(as_of = t)", "emdar.systems(as_of = t, species = 1)")
+	if got := runWith(0, gm); got != want {
+		t.Errorf("gm systems(species = 1): got %q, want %q", got, want)
+	}
+	if got := runWith(0, `print(emdar.systems()[0].visited_turn)`); got != lines("None") {
+		t.Errorf("gm visited_turn: got %q, want None", got)
+	}
+}
+
 func TestWormholeDestinationMasking(t *testing.T) {
 	// Scanning a wormhole terminus reveals its presence (x/y/z = None) without
 	// leaking destination coordinates until the species traverses the wormhole.
@@ -467,6 +530,7 @@ func TestWormholeDestinationMasking(t *testing.T) {
 		wormholes: []model.WormholeDest{
 			{SpeciesID: 1, X: 5, Y: 5, Z: 5, Turn: 0, Seq: 0, DestX: 1, DestY: 1, DestZ: 1},
 		},
+		visits: visitsFromWorld(w0),
 	}
 	runWith := func(species int, src string) string {
 		t.Helper()

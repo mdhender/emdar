@@ -897,8 +897,7 @@ func (p *orderPhase) name(e orders.Entry) {
 	np.Status = model.Colony
 	np.Planet = planet
 	np.Message = planet.Message
-	w, bit := contactMask(p.sp.ID)
-	pl.system.VisitedBy[w] |= bit
+	p.w.RecordVisit(p.sp.ID, p.w.Galaxy.TurnNumber+1, pl.system, model.VisitColony)
 	p.str(fmt.Sprintf("    Named PL %s at %d %d %d, planet #%d.\n", np.Name, np.X, np.Y, np.Z, np.PN))
 }
 

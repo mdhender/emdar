@@ -39,8 +39,11 @@ type System struct {
 	WormY      int
 	WormZ      int
 	Message    int
-	VisitedBy  [NumContactWords]uint32
-	Planets    []*Planet // ordered by orbit
+	// VisitedBy has a bit for each species that has visited the system. It
+	// is derived from the species' visit events; World.RecordVisit is the
+	// only way a turn may set a bit.
+	VisitedBy [NumContactWords]uint32
+	Planets   []*Planet // ordered by orbit
 }
 
 // Nampla is a named planet: a species' home world or a colony.
@@ -200,6 +203,30 @@ type WormholeDest struct {
 	DestX, DestY, DestZ int
 }
 
+// VisitSource says how a species first came to visit a star system.
+type VisitSource string
+
+// The ways a species first visits a star system.
+const (
+	VisitSetup    VisitSource = "setup"    // the species' home system, at setup
+	VisitJump     VisitSource = "jump"     // a JUMP or PJUMP arrived
+	VisitMishap   VisitSource = "mishap"   // a jump went astray and arrived elsewhere
+	VisitMove     VisitSource = "move"     // a MOVE arrived
+	VisitWormhole VisitSource = "wormhole" // a ship came out of a natural wormhole
+	VisitOrder    VisitSource = "visited"  // a VISITED order
+	VisitColony   VisitSource = "colony"   // a NAME order named a planet there
+)
+
+// SystemVisit records the turn a species first visited a star system. A
+// species visits a system at most once: later arrivals record nothing.
+type SystemVisit struct {
+	SpeciesID int // 1-based species number
+	X, Y, Z   int
+	Turn      int // turn_no when the visit happened
+	Seq       int // per-turn sequence number
+	Source    VisitSource
+}
+
 // World is the complete game state assembled in memory for rendering.
 type World struct {
 	Galaxy    Galaxy
@@ -214,6 +241,10 @@ type World struct {
 	// WormholeDests are the wormhole destination disclosures recorded during
 	// the current turn.
 	WormholeDests []WormholeDest
+	// SystemVisits are the first visits recorded during the current turn.
+	// System.VisitedBy is derived from them and from earlier turns' visits;
+	// change it only through RecordVisit.
+	SystemVisits []SystemVisit
 	// Messages holds the text of the messages species have sent, keyed by
 	// the message number their MessageToSpecies transaction carries (fhc's
 	// m<number>.msg files, which it never deletes). A new message must not
@@ -278,6 +309,20 @@ func (s *Species) HomePlanet() *Planet {
 // contact/ally/enemy bitfield.
 func ContactBit(bits [NumContactWords]uint32, spIndex int) bool {
 	return bits[spIndex/32]&(uint32(1)<<(uint(spIndex)%32)) != 0
+}
+
+// RecordVisit marks s visited by species speciesID on turn. The first visit
+// sets the species' bit in s.VisitedBy and appends a SystemVisit; a later one
+// changes nothing. It reports whether this was the first visit.
+func (w *World) RecordVisit(speciesID, turn int, s *System, src VisitSource) bool {
+	if ContactBit(s.VisitedBy, speciesID-1) {
+		return false
+	}
+	SetSpeciesBit(&s.VisitedBy, speciesID)
+	w.SystemVisits = append(w.SystemVisits, SystemVisit{
+		SpeciesID: speciesID, X: s.X, Y: s.Y, Z: s.Z, Turn: turn, Seq: len(w.SystemVisits), Source: src,
+	})
+	return true
 }
 
 // SetSpeciesBit sets the bit for a 1-based species number in a bitfield.

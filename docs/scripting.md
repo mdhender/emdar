@@ -429,6 +429,9 @@ In the gamemaster scope, `species = N` returns the systems as species N sees the
 | `wormhole` | `struct(x, y, z)` of the other end, or `None`; in a species scope, `None` until scanned, `struct(x = None, y = None, z = None)` once scanned, and real coordinates once traversed |
 | `visited_by` | gamemaster scope: list of the species numbers that have visited; species scope: `None` |
 | `visited` | species scope: whether the species has visited; gamemaster scope: `None` |
+| `visited_turn` | species scope: the turn (`<= as_of`) of the species' first visit, or `None` if it has not visited; gamemaster scope: `None` |
+
+In a species scope, `visited` and `visited_turn` come from the species' visit events (`knowledge_system_visit`).
 
 ### `emdar.scan(x, y, z, species = None, as_of = None, observed = False)`
 

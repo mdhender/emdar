@@ -34,8 +34,9 @@ tools/                # shared assets (e.g. noorders.txt) and reusable scripts
   All game state lives on `engine.Engine` and `model.World` and is threaded explicitly.
 - A phase run loads the `World` from `store.Store`, mutates it, and persists it back.
 - Canonical turn phase order is defined by `engine.PhaseNames()`: `locations`, `combat`, `pre-departure`, `jump`, `production`, `post-arrival`, `strike-locations`, `strike`, `finish`.
-- Because `internal/db` scopes event logs (`world_species_log`) and transactions (`world_transaction`) to their `turn_no`, each new turn starts with empty logs and transactions automatically.
-  Do not call `engine.CloseTurn` on a `db.WorldStore`.
+- Because `internal/db` scopes event logs (`world_species_log`), transactions (`world_transaction`) and knowledge events (`knowledge_*`) to their `turn_no`, each new turn starts with none of them automatically.
+  `engine.CloseTurn` works on a world in memory; never save its result back into the turn it was loaded from.
+- Set `model.System.VisitedBy` only through `World.RecordVisit`, which records the visit event; the store refuses a world whose bits and visit events disagree.
 
 ## Temporal database (`internal/db`)
 

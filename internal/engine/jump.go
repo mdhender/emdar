@@ -112,14 +112,14 @@ func (j *jumpPhase) run(e orders.Entry) {
 	}
 }
 
-// visitStar marks the star system at x y z as visited by the species. It
-// reports false if there is no star there.
+// visitStar marks the star system at x y z as visited by the species,
+// recording the visit if it is the first. It reports false if there is no
+// star there.
 // fhc: star_visited.
-func (j *jumpPhase) visitStar(x, y, z int) bool {
+func (j *jumpPhase) visitStar(x, y, z int, src model.VisitSource) bool {
 	for _, s := range j.w.Systems {
 		if s.X == x && s.Y == y && s.Z == z {
-			w, bit := contactMask(j.sp.ID)
-			s.VisitedBy[w] |= bit
+			j.w.RecordVisit(j.sp.ID, j.w.Galaxy.TurnNumber+1, s, src)
 			return true
 		}
 	}
@@ -262,7 +262,7 @@ func (j *jumpPhase) jumpTo(line string, sh *model.Ship, dest place, via *portal)
 		status = model.InOrbit
 	}
 	sh.X, sh.Y, sh.Z, sh.PN, sh.Status = x, y, z, dest.pn, status
-	j.visitStar(x, y, z)
+	j.visitStar(x, y, z, model.VisitJump)
 }
 
 // mishap handles a jump to x y z that went wrong with no fail-safe unit to
@@ -301,7 +301,7 @@ func (j *jumpPhase) mishap(sh *model.Ship, x, y, z, chance int) {
 		Type: model.ShipMishap, Value: 3, Number1: j.sp.ID, Name1: name, X: tx, Y: ty, Z: tz,
 	})
 	sh.X, sh.Y, sh.Z, sh.PN, sh.Status = tx, ty, tz, 0, model.InDeepSpace
-	j.visitStar(tx, ty, tz)
+	j.visitStar(tx, ty, tz, model.VisitMishap)
 }
 
 // jumpPortal reads the starbase a PJUMP order names: one of the species'
@@ -390,7 +390,7 @@ func (j *jumpPhase) move(e orders.Entry) {
 	}
 	sh.X, sh.Y, sh.Z, sh.PN, sh.Status = x, y, z, 0, model.InDeepSpace
 	sh.JustJumped = 50
-	j.visitStar(x, y, z)
+	j.visitStar(x, y, z, model.VisitMove)
 	j.str(fmt.Sprintf("    %s moved to sector %d %d %d.\n", shipNameTruncated(sh), x, y, z))
 }
 
@@ -404,7 +404,7 @@ func (j *jumpPhase) visited(e orders.Entry) {
 		j.ignore(e, "Invalid coordinates in VISITED command.")
 		return
 	}
-	if !j.visitStar(pl.x, pl.y, pl.z) {
+	if !j.visitStar(pl.x, pl.y, pl.z, model.VisitOrder) {
 		j.ignore(e, "There is no star system at these coordinates.")
 		return
 	}
@@ -491,5 +491,5 @@ func (j *jumpPhase) wormhole(e orders.Entry) {
 			break
 		}
 	}
-	j.visitStar(sh.X, sh.Y, sh.Z)
+	j.visitStar(sh.X, sh.Y, sh.Z, model.VisitWormhole)
 }

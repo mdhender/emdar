@@ -279,9 +279,9 @@ func visitors(w *model.World, s *model.System) []int {
 	return out
 }
 
-// speciesSystemValue is a system as species viewer sees it: its planet count
-// and wormhole come from the viewer's knowledge events.
-func speciesSystemValue(viewer int, s *model.System, sc model.SystemScan, hasScan bool, wh model.WormholeDest, hasWH bool) starlark.Value {
+// speciesSystemValue is a system as a species sees it: its planet count,
+// wormhole and first visit come from the species' knowledge events.
+func speciesSystemValue(s *model.System, sc model.SystemScan, hasScan bool, wh model.WormholeDest, hasWH bool, v model.SystemVisit, visited bool) starlark.Value {
 	planets := starlark.Value(starlark.None)
 	if hasScan {
 		planets = starlark.MakeInt(sc.NumPlanets)
@@ -298,15 +298,16 @@ func speciesSystemValue(viewer int, s *model.System, sc model.SystemScan, hasSca
 		})
 	}
 	return newStruct(starlark.StringDict{
-		"x":           starlark.MakeInt(s.X),
-		"y":           starlark.MakeInt(s.Y),
-		"z":           starlark.MakeInt(s.Z),
-		"star":        starlark.String(engine.StellarType(s)),
-		"planets":     planets,
-		"home_system": starlark.None,
-		"visited_by":  starlark.None,
-		"visited":     starlark.Bool(model.ContactBit(s.VisitedBy, viewer-1)),
-		"wormhole":    wormhole,
+		"x":            starlark.MakeInt(s.X),
+		"y":            starlark.MakeInt(s.Y),
+		"z":            starlark.MakeInt(s.Z),
+		"star":         starlark.String(engine.StellarType(s)),
+		"planets":      planets,
+		"home_system":  starlark.None,
+		"visited_by":   starlark.None,
+		"visited":      starlark.Bool(visited),
+		"visited_turn": optInt(v.Turn, visited),
+		"wormhole":     wormhole,
 	})
 }
 
@@ -385,15 +386,16 @@ func systemValue(w *model.World, s *model.System) starlark.Value {
 		})
 	}
 	return newStruct(starlark.StringDict{
-		"x":           starlark.MakeInt(s.X),
-		"y":           starlark.MakeInt(s.Y),
-		"z":           starlark.MakeInt(s.Z),
-		"star":        starlark.String(engine.StellarType(s)),
-		"planets":     starlark.MakeInt(len(s.Planets)),
-		"home_system": starlark.Bool(s.HomeSystem),
-		"visited_by":  ints(visitors(w, s)),
-		"visited":     starlark.None,
-		"wormhole":    wormhole,
+		"x":            starlark.MakeInt(s.X),
+		"y":            starlark.MakeInt(s.Y),
+		"z":            starlark.MakeInt(s.Z),
+		"star":         starlark.String(engine.StellarType(s)),
+		"planets":      starlark.MakeInt(len(s.Planets)),
+		"home_system":  starlark.Bool(s.HomeSystem),
+		"visited_by":   ints(visitors(w, s)),
+		"visited":      starlark.None,
+		"visited_turn": starlark.None,
+		"wormhole":     wormhole,
 	})
 }
 

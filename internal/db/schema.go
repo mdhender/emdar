@@ -285,21 +285,6 @@ CREATE TABLE world_species_tech (
   FOREIGN KEY (game_id, turn_no) REFERENCES turn(game_id, turn_no) ON DELETE CASCADE
 ) WITHOUT ROWID;
 
--- Dated relation: a species has visited a system.
-CREATE TABLE world_system_visit (
-  game_id    INTEGER NOT NULL,
-  species_id INTEGER NOT NULL,
-  x          INTEGER NOT NULL,
-  y          INTEGER NOT NULL,
-  z          INTEGER NOT NULL,
-  turn_no    INTEGER NOT NULL,
-  is_active  INTEGER NOT NULL,
-  PRIMARY KEY (game_id, species_id, x, y, z, turn_no),
-  FOREIGN KEY (game_id, species_id) REFERENCES species(game_id, id),
-  FOREIGN KEY (game_id, x, y, z) REFERENCES world_system(game_id, x, y, z) ON DELETE CASCADE,
-  FOREIGN KEY (game_id, turn_no) REFERENCES turn(game_id, turn_no) ON DELETE CASCADE
-) WITHOUT ROWID;
-
 -- Dated relation: species species_id has met species contact_id.
 CREATE TABLE world_species_contact (
   game_id    INTEGER NOT NULL,
@@ -567,6 +552,26 @@ CREATE TABLE knowledge_wormhole_dest (
   dest_y     INTEGER NOT NULL,
   dest_z     INTEGER NOT NULL,
   PRIMARY KEY (game_id, species_id, x, y, z, turn_no, seq),
+  FOREIGN KEY (game_id, turn_no) REFERENCES turn(game_id, turn_no) ON DELETE CASCADE,
+  FOREIGN KEY (game_id, species_id) REFERENCES species(game_id, id),
+  FOREIGN KEY (game_id, x, y, z) REFERENCES world_system(game_id, x, y, z) ON DELETE CASCADE
+) WITHOUT ROWID;
+
+-- Of one turn: a species first visited a system during a turn. A species
+-- visits a system at most once, so the key leaves out turn_no and seq; a
+-- later arrival records nothing. source says how (model.VisitSource).
+-- model.System.VisitedBy is derived from these rows on load.
+CREATE TABLE knowledge_system_visit (
+  game_id    INTEGER NOT NULL,
+  species_id INTEGER NOT NULL,
+  x          INTEGER NOT NULL,
+  y          INTEGER NOT NULL,
+  z          INTEGER NOT NULL,
+  turn_no    INTEGER NOT NULL,
+  seq        INTEGER NOT NULL,
+  source     TEXT NOT NULL,
+  PRIMARY KEY (game_id, species_id, x, y, z),
+  UNIQUE (game_id, turn_no, seq),
   FOREIGN KEY (game_id, turn_no) REFERENCES turn(game_id, turn_no) ON DELETE CASCADE,
   FOREIGN KEY (game_id, species_id) REFERENCES species(game_id, id),
   FOREIGN KEY (game_id, x, y, z) REFERENCES world_system(game_id, x, y, z) ON DELETE CASCADE

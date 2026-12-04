@@ -53,7 +53,9 @@ func TestCloseTurn(t *testing.T) {
 	}
 }
 
-// TestCloseTurnEmptiesLogsAndTransactions checks the step itself.
+// TestCloseTurnEmptiesLogsAndTransactions checks the step itself, in memory:
+// internal/db keeps logs, transactions and knowledge events with their turn,
+// so the step is never saved back into a turn.
 func TestCloseTurnEmptiesLogsAndTransactions(t *testing.T) {
 	g := loadGame(t, "orders-postarrival")
 	eng := newEngine(t, engine.DefaultSeed)
@@ -70,15 +72,16 @@ func TestCloseTurnEmptiesLogsAndTransactions(t *testing.T) {
 	if len(before.Transactions) == 0 || len(before.Species[0].Log) == 0 {
 		t.Fatalf("turn 1 ended with %d transactions and a log of %d bytes; want both", len(before.Transactions), len(before.Species[0].Log))
 	}
-	if err := eng.CloseTurn(t.Context()); err != nil {
-		t.Fatal(err)
-	}
 	after, err := eng.LoadWorld(t.Context())
 	if err != nil {
 		t.Fatal(err)
 	}
+	engine.CloseTurn(after)
 	if n := len(after.Transactions); n != 0 {
 		t.Errorf("%d transactions after the step", n)
+	}
+	if n := len(after.SystemScans) + len(after.WormholeDests) + len(after.SystemVisits); n != 0 {
+		t.Errorf("%d knowledge events after the step", n)
 	}
 	for _, sp := range after.Species {
 		if len(sp.Log) != 0 {
@@ -86,10 +89,14 @@ func TestCloseTurnEmptiesLogsAndTransactions(t *testing.T) {
 		}
 	}
 	// Nothing else changes.
-	engine.CloseTurn(before)
 	for i, sp := range after.Species {
 		if speciesState(sp) != speciesState(before.Species[i]) {
 			t.Errorf("SP %d changed in the step", sp.ID)
+		}
+	}
+	for i, s := range after.Systems {
+		if s.VisitedBy != before.Systems[i].VisitedBy {
+			t.Errorf("system %d %d %d: VisitedBy changed in the step", s.X, s.Y, s.Z)
 		}
 	}
 }
