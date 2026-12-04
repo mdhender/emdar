@@ -239,19 +239,19 @@ print([(x.x, x.y, x.z) for x in emdar.scans(1)], len(emdar.scans()))
 }
 
 func TestSpeciesScope(t *testing.T) {
-	// Gamemaster sees home_system for all systems.
-	gm := mustRun(t, 0, `print([(s.x, s.home_system) for s in emdar.systems()])`)
-	if want := lines(`[(1, True), (5, False), (9, True)]`); gm != want {
-		t.Errorf("gamemaster home_system: got %q, want %q", gm, want)
+	// Gamemaster sees home_system and planets for all systems.
+	gm := mustRun(t, 0, `print([(s.x, s.home_system, s.planets) for s in emdar.systems()])`)
+	if want := lines(`[(1, True, 2), (5, False, 2), (9, True, 1)]`); gm != want {
+		t.Errorf("gamemaster systems: got %q, want %q", gm, want)
 	}
 
 	// A species sees itself, the systems it visited, and its own colonies.
 	got := mustRun(t, 1, `
 print([s.no for s in emdar.species()], [c.name for c in emdar.colonies()], len(emdar.ships()))
-print([(s.x, s.visited, s.visited_by, s.home_system) for s in emdar.systems()])
+print([(s.x, s.visited, s.visited_by, s.home_system, s.planets) for s in emdar.systems()])
 print([(x.x, x.planets[0].lsn) for x in emdar.scans()])
 `)
-	want := lines(`[1] ["Home", "Pit"] 1`, `[(1, True, None, None), (5, True, None, None), (9, False, None, None)]`, `[(1, 0), (5, 3)]`)
+	want := lines(`[1] ["Home", "Pit"] 1`, `[(1, True, None, None, 2), (5, True, None, None, 2), (9, False, None, None, None)]`, `[(1, 0), (5, 3)]`)
 	if got != want {
 		t.Errorf("got\n%s\nwant\n%s", got, want)
 	}
@@ -291,27 +291,27 @@ func TestVisitedWithoutScan(t *testing.T) {
 
 	got, err := runWith(1, `
 s = [s for s in emdar.systems() if s.x == 9][0]
-print(s.visited, s.wormhole, [(x.x, x.y, x.z) for x in emdar.scans()])
+print(s.visited, s.planets, s.wormhole, [(x.x, x.y, x.z) for x in emdar.scans()])
 `)
 	if err != nil {
 		t.Fatalf("species 1 systems/scans failed: %v", err)
 	}
-	if want := lines(`True None [(1, 1, 1), (5, 5, 5)]`); got != want {
+	if want := lines(`True None None [(1, 1, 1), (5, 5, 5)]`); got != want {
 		t.Errorf("species 1 visited-only system: got %q, want %q", got, want)
 	}
 	if _, err := runWith(1, `emdar.scan(9, 9, 9)`); err == nil || !strings.Contains(err.Error(), "has not scanned") {
 		t.Errorf("species 1 scanning visited-only system: err = %v", err)
 	}
 
-	// Species 2 actually scanned 9 9 9, so it sees the wormhole and scan.
+	// Species 2 actually scanned 9 9 9, so it sees the planet count, wormhole, and scan.
 	got, err = runWith(2, `
 s = [s for s in emdar.systems() if s.x == 9][0]
-print(s.visited, (s.wormhole.x, s.wormhole.y, s.wormhole.z), len(emdar.scans()))
+print(s.visited, s.planets, (s.wormhole.x, s.wormhole.y, s.wormhole.z), len(emdar.scans()))
 `)
 	if err != nil {
 		t.Fatalf("species 2 systems/scans failed: %v", err)
 	}
-	if want := lines(`True (1, 1, 1) 1`); got != want {
+	if want := lines(`True 1 (1, 1, 1) 1`); got != want {
 		t.Errorf("species 2 scanned system: got %q, want %q", got, want)
 	}
 }

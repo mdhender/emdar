@@ -256,12 +256,16 @@ func visitors(w *model.World, s *model.System) []int {
 }
 
 func (h *Host) systemValue(w *model.World, s *model.System) starlark.Value {
+	planets := starlark.Value(starlark.None)
+	if h.species == 0 || model.ContactBit(s.ScannedBy, h.species-1) {
+		planets = starlark.MakeInt(len(s.Planets))
+	}
 	d := starlark.StringDict{
 		"x":       starlark.MakeInt(s.X),
 		"y":       starlark.MakeInt(s.Y),
 		"z":       starlark.MakeInt(s.Z),
 		"star":    starlark.String(engine.StellarType(s)),
-		"planets": starlark.MakeInt(len(s.Planets)),
+		"planets": planets,
 	}
 	if h.species == 0 {
 		d["home_system"] = starlark.Bool(s.HomeSystem)
