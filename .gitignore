@@ -21,3 +21,6 @@ dist/
 /games
 tmp/
 
+
+# Local copy of the Far Horizons player manual (GPL v3, from the Far-Horizons repo).
+/docs/manual.html
