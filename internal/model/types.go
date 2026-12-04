@@ -29,20 +29,21 @@ type Planet struct {
 
 // System is a star system at a fixed set of coordinates.
 type System struct {
-	X, Y, Z     int
-	Type        int // star type code; informational only for the renderer
-	Color       int
-	Size        int
-	HomeSystem  bool
-	WormHere    bool
-	WormX       int
-	WormY       int
-	WormZ       int
-	Message     int
-	VisitedBy   [NumContactWords]uint32
-	ScannedBy   [NumContactWords]uint32
-	ScannedTurn [MaxSpecies]int // turn each species (0-based index) last scanned this system; valid when ScannedBy bit is set
-	Planets     []*Planet       // ordered by orbit
+	X, Y, Z        int
+	Type           int // star type code; informational only for the renderer
+	Color          int
+	Size           int
+	HomeSystem     bool
+	WormHere       bool
+	WormX          int
+	WormY          int
+	WormZ          int
+	Message        int
+	VisitedBy      [NumContactWords]uint32
+	ScannedBy      [NumContactWords]uint32
+	ScannedTurn    [MaxSpecies]int // turn each species (0-based index) last scanned this system; valid when ScannedBy bit is set
+	WormholeUsedBy [NumContactWords]uint32
+	Planets        []*Planet // ordered by orbit
 }
 
 // Nampla is a named planet: a species' home world or a colony.

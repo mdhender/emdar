@@ -422,7 +422,7 @@ Every star system.
 | `star` | type, color and size, such as `"dG6"` |
 | `planets` | how many planets; in a species scope, `None` until the species has scanned the system |
 | `home_system` | boolean, or `None` in a species scope |
-| `wormhole` | `struct(x, y, z)` of the other end, or `None`; in a species scope, shown once the species has scanned the system |
+| `wormhole` | `struct(x, y, z)` of the other end, or `None`; in a species scope, `None` until scanned, `struct(x = None, y = None, z = None)` once scanned, and real coordinates once traversed |
 | `visited_by` | gamemaster scope: list of the species numbers that have visited; species scope: `None` |
 | `visited` | species scope: whether the species has visited; gamemaster scope: `None` |
 

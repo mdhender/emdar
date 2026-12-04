@@ -303,7 +303,8 @@ print(s.visited, s.planets, s.wormhole, [(x.x, x.y, x.z) for x in emdar.scans()]
 		t.Errorf("species 1 scanning visited-only system: err = %v", err)
 	}
 
-	// Species 2 actually scanned 9 9 9, so it sees the planet count, wormhole, and scan.
+	// Species 2 actually scanned 9 9 9 (without traversing its wormhole), so it
+	// sees the planet count, a wormhole terminus with unknown destination, and the scan.
 	got, err = runWith(2, `
 s = [s for s in emdar.systems() if s.x == 9][0]
 print(s.visited, s.planets, (s.wormhole.x, s.wormhole.y, s.wormhole.z), len(emdar.scans()))
@@ -311,8 +312,53 @@ print(s.visited, s.planets, (s.wormhole.x, s.wormhole.y, s.wormhole.z), len(emda
 	if err != nil {
 		t.Fatalf("species 2 systems/scans failed: %v", err)
 	}
-	if want := lines(`True 1 (1, 1, 1) 1`); got != want {
+	if want := lines(`True 1 (None, None, None) 1`); got != want {
 		t.Errorf("species 2 scanned system: got %q, want %q", got, want)
+	}
+}
+
+func TestWormholeDestinationMasking(t *testing.T) {
+	// Scanning a wormhole terminus reveals its presence (x/y/z = None) without
+	// leaking destination coordinates until the species traverses the wormhole.
+	load := func(_ context.Context, turn int) (*model.World, error) {
+		w := testWorld(turn)
+		home1 := w.Systems[0] // 1 1 1: scanned by species 1
+		far := w.Systems[1]   // 5 5 5: scanned by species 1
+		home2 := w.Systems[2] // 9 9 9: not scanned by species 1
+		home1.WormHere, home1.WormX, home1.WormY, home1.WormZ = true, 9, 9, 9
+		far.WormHere, far.WormX, far.WormY, far.WormZ = true, 1, 1, 1
+		home2.WormHere, home2.WormX, home2.WormY, home2.WormZ = true, 1, 1, 1
+		// Species 1 traversed the wormhole at 5 5 5, but only scanned 1 1 1.
+		model.SetSpeciesBit(&far.WormholeUsedBy, 1)
+		return w, nil
+	}
+	runWith := func(species int, src string) string {
+		t.Helper()
+		h := script.New(game, load, species)
+		var out bytes.Buffer
+		h.SetOutput(&out)
+		if err := h.Run(t.Context(), "test.star", src, nil); err != nil {
+			t.Fatalf("species %d failed: %v", species, err)
+		}
+		return out.String()
+	}
+
+	got := runWith(1, `
+for s in emdar.systems():
+    w = None if s.wormhole == None else (s.wormhole.x, s.wormhole.y, s.wormhole.z)
+    print(s.x, w)
+`)
+	if want := lines("1 (None, None, None)", "5 (1, 1, 1)", "9 None"); got != want {
+		t.Errorf("species 1 wormholes: got %q, want %q", got, want)
+	}
+
+	got = runWith(0, `
+for s in emdar.systems():
+    w = None if s.wormhole == None else (s.wormhole.x, s.wormhole.y, s.wormhole.z)
+    print(s.x, w)
+`)
+	if want := lines("1 (9, 9, 9)", "5 (1, 1, 1)", "9 (1, 1, 1)"); got != want {
+		t.Errorf("gm wormholes: got %q, want %q", got, want)
 	}
 }
 
