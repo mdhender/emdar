@@ -280,7 +280,7 @@ func (h *Host) speciesFn(_ *starlark.Thread, fn *starlark.Builtin, args starlark
 		if err != nil {
 			return nil, err
 		}
-		return speciesValue(sp), nil
+		return speciesValue(w, sp), nil
 	}
 	list, err := h.speciesList(fn.Name(), w, nil)
 	if err != nil {
@@ -288,7 +288,7 @@ func (h *Host) speciesFn(_ *starlark.Thread, fn *starlark.Builtin, args starlark
 	}
 	out := make([]starlark.Value, len(list))
 	for i, sp := range list {
-		out[i] = speciesValue(sp)
+		out[i] = speciesValue(w, sp)
 	}
 	return starlark.NewList(out), nil
 }

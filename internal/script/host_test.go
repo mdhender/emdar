@@ -544,6 +544,55 @@ print(repr(emdar.log(1, as_of = 1)))
 	}
 }
 
+func TestDiplomacyLists(t *testing.T) {
+	// Allies and enemies are only exposed when the species has also met them
+	// (matching printContactList in internal/engine/report.go).
+	load := func(_ context.Context, turn int) (*model.World, error) {
+		w := testWorld(turn)
+		sp3 := &model.Species{ID: 3, Name: "Three"}
+		sp4 := &model.Species{ID: 4, Name: "Four"}
+		w.Species = append(w.Species, sp3, sp4)
+		sp1 := w.Species[0]
+		model.SetSpeciesBit(&sp1.Contact, 2)
+		model.SetSpeciesBit(&sp1.Contact, 3)
+		model.SetSpeciesBit(&sp1.Ally, 2)
+		model.SetSpeciesBit(&sp1.Enemy, 3)
+		// Species 4 is not in Contact; setting Ally/Enemy must not leak it.
+		model.SetSpeciesBit(&sp1.Ally, 4)
+		model.SetSpeciesBit(&sp1.Enemy, 4)
+		return w, nil
+	}
+	runWith := func(species int, src string) string {
+		t.Helper()
+		h := script.New(game, load, species)
+		var out bytes.Buffer
+		h.SetOutput(&out)
+		if err := h.Run(t.Context(), "test.star", src, nil); err != nil {
+			t.Fatalf("species %d failed: %v", species, err)
+		}
+		return out.String()
+	}
+
+	src := `
+sp = emdar.species(1)
+print([(c.no, c.name) for c in sp.contacts])
+print([(a.no, a.name) for a in sp.allies])
+print([(e.no, e.name) for e in sp.enemies])
+`
+	want := lines(`[(2, "Two"), (3, "Three")]`, `[(2, "Two")]`, `[(3, "Three")]`)
+	if got := runWith(1, src); got != want {
+		t.Errorf("species 1 scope:\ngot\n%s\nwant\n%s", got, want)
+	}
+	if got := runWith(0, src); got != want {
+		t.Errorf("gm scope:\ngot\n%s\nwant\n%s", got, want)
+	}
+
+	// A species with no contacts gets empty lists.
+	if got, want := runWith(2, `sp = emdar.species(2); print(sp.contacts, sp.allies, sp.enemies)`), lines("[] [] []"); got != want {
+		t.Errorf("species 2 empty diplomacy: got %q, want %q", got, want)
+	}
+}
+
 func TestErrorsAndSandbox(t *testing.T) {
 	for _, tc := range []struct{ src, want string }{
 		{`emdar.scan(0, 0, 0)`, "no star system at 0 0 0"},

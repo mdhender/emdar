@@ -66,7 +66,25 @@ func items(q [model.MaxItems]int) *starlark.Dict {
 	return d
 }
 
-func speciesValue(sp *model.Species) starlark.Value {
+func contactList(w *model.World, sp *model.Species, bits [model.NumContactWords]uint32, requireContact bool) *starlark.List {
+	var out []starlark.Value
+	for _, other := range w.Species {
+		idx := other.ID - 1
+		if !model.ContactBit(bits, idx) {
+			continue
+		}
+		if requireContact && !model.ContactBit(sp.Contact, idx) {
+			continue
+		}
+		out = append(out, newStruct(starlark.StringDict{
+			"no":   starlark.MakeInt(other.ID),
+			"name": starlark.String(other.Name),
+		}))
+	}
+	return starlark.NewList(out)
+}
+
+func speciesValue(w *model.World, sp *model.Species) starlark.Value {
 	home := starlark.Value(starlark.None)
 	if len(sp.Namplas) > 0 {
 		np := sp.Namplas[0]
@@ -95,6 +113,9 @@ func speciesValue(sp *model.Species) starlark.Value {
 		"fleet_percent_cost": starlark.MakeInt(sp.FleetPercentCost),
 		"colonies":           starlark.MakeInt(countNamed(sp)),
 		"ships":              starlark.MakeInt(countShips(sp)),
+		"contacts":           contactList(w, sp, sp.Contact, false),
+		"allies":             contactList(w, sp, sp.Ally, true),
+		"enemies":            contactList(w, sp, sp.Enemy, true),
 	})
 }
 

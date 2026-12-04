@@ -363,6 +363,7 @@ With `no`, that species; without it, a list of every species the scope sees.
 | `fleet_cost` | fleet maintenance cost |
 | `fleet_percent_cost` | fleet maintenance cost as a share of production |
 | `colonies`, `ships` | how many named planets and ships it has |
+| `contacts`, `allies`, `enemies` | lists of `struct(no, name)` for met species, met allies, and met enemies |
 
 ### `emdar.colonies(species = None, as_of = None)`
 
