@@ -124,10 +124,14 @@ func (h *Host) Run(ctx context.Context, filename string, src any, args []string)
 }
 
 func (h *Host) gameValue() starlark.Value {
+	seed := starlark.Value(starlark.None)
+	if h.species == 0 {
+		seed = starlark.MakeUint64(h.game.Seed)
+	}
 	return newStruct(starlark.StringDict{
 		"id":            starlark.MakeInt64(h.game.ID),
 		"name":          starlark.String(h.game.Name),
-		"seed":          starlark.MakeUint64(h.game.Seed),
+		"seed":          seed,
 		"open_turn":     optInt(h.game.OpenTurn, h.game.HasOpenTurn),
 		"released_turn": optInt(h.game.ReleasedTurn, h.game.HasReleasedTurn),
 	})

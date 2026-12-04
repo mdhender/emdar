@@ -101,17 +101,17 @@ func lines(s ...string) string { return strings.Join(s, "\n") + "\n" }
 
 func TestGameTurnsAndArgs(t *testing.T) {
 	got := mustRun(t, 0, `
-print(emdar.game.name, emdar.game.open_turn, emdar.game.released_turn, emdar.scope)
+print(emdar.game.name, emdar.game.seed, emdar.game.open_turn, emdar.game.released_turn, emdar.scope)
 print([(t.turn, t.released) for t in emdar.turns()])
 print(emdar.args)
 `, "a", "b")
-	want := lines(`test 3 2 None`, `[(0, True), (1, True), (2, True), (3, False)]`, `("a", "b")`)
+	want := lines(`test 42 3 2 None`, `[(0, True), (1, True), (2, True), (3, False)]`, `("a", "b")`)
 	if got != want {
 		t.Errorf("got\n%s\nwant\n%s", got, want)
 	}
 
-	got = mustRun(t, 1, `print(emdar.scope, [t.turn for t in emdar.turns()])`)
-	if want := lines(`1 [0, 1, 2]`); got != want {
+	got = mustRun(t, 1, `print(emdar.scope, emdar.game.seed, [t.turn for t in emdar.turns()])`)
+	if want := lines(`1 None [0, 1, 2]`); got != want {
 		t.Errorf("species scope: got %q, want %q", got, want)
 	}
 }

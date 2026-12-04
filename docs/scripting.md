@@ -328,7 +328,7 @@ Queries return structs (immutable; read with `.field`), lists, and dicts.
 | --- | --- |
 | `id` | game ID |
 | `name` | game name |
-| `seed` | game seed |
+| `seed` | game seed, or `None` in a species scope |
 | `open_turn` | the open turn, or `None` |
 | `released_turn` | the last released turn, or `None` |
 
