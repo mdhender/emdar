@@ -43,11 +43,11 @@ func testWorld(turn int) *model.World {
 	home2.RecordScan(2, 0)
 
 	sp1 := &model.Species{ID: 1, Name: "One", X: 1, Y: 1, Z: 1, PN: 1, RequiredGas: model.O2, RequiredGasMin: 10, RequiredGasMax: 30,
-		TechLevel: [6]int{10 + turn, 10, 1, 2, 3, 1}, EconUnits: 500,
+		TechLevel: [6]int{10 + turn, 10, 1, 2, 3, 1}, EconUnits: 500, HpOriginalBase: 1600, AutoOrders: true,
 		Log: []byte(fmt.Sprintf("turn %d log for One\n", turn))}
 	sp1.PoisonGas[0] = model.NH3
 	sp1.Namplas = []*model.Nampla{
-		{Name: "Home", X: 1, Y: 1, Z: 1, PN: 1, Status: model.HomePlanet | model.Populated, MiBase: 1000, MaBase: 500, PopUnits: 1500, Shipyards: 1},
+		{Name: "Home", X: 1, Y: 1, Z: 1, PN: 1, Status: model.HomePlanet | model.Populated, MiBase: 1000, MaBase: 500, PopUnits: 1500, Shipyards: 1, UseOnAmbush: 25},
 		{Name: "Pit", X: 5, Y: 5, Z: 5, PN: 2, Status: model.Colony | model.Populated | model.MiningColony, MiBase: 50},
 	}
 	sp1.Namplas[0].ItemQuantity[model.CU] = 7
@@ -143,11 +143,12 @@ print(md(), md(0), md(3), emdar.species(1).tech.mi, emdar.species(1, as_of = 1).
 func TestSpecies(t *testing.T) {
 	got := mustRun(t, 0, `
 sp = emdar.species(1)
-print(sp.no, sp.name, sp.home.name, sp.home.x, sp.tech.mi, sp.tech.ls, sp.econ_units)
+sp2 = emdar.species(2)
+print(sp.no, sp.name, sp.home.name, sp.home.x, sp.tech.mi, sp.tech.ls, sp.econ_units, sp.hp_original_base, sp.auto_orders)
 print(sp.required_gas.gas, sp.required_gas.min, sp.required_gas.max, sp.poison_gases)
-print(sp.colonies, sp.ships, [s.name for s in emdar.species()])
+print(sp.colonies, sp.ships, sp2.hp_original_base, sp2.auto_orders, [s.name for s in emdar.species()])
 `)
-	want := lines(`1 One Home 1 12 3 500`, `O2 10 30 ["NH3"]`, `2 1 ["One", "Two"]`)
+	want := lines(`1 One Home 1 12 3 500 1600 True`, `O2 10 30 ["NH3"]`, `2 1 0 False ["One", "Two"]`)
 	if got != want {
 		t.Errorf("got\n%s\nwant\n%s", got, want)
 	}
@@ -161,12 +162,12 @@ func TestColonies(t *testing.T) {
 
 	got := mustRun(t, 0, `
 for c in emdar.colonies(1):
-    print(c.name, c.kind, c.populated, c.x, c.pn, c.mi_base, c.items, c.economy.spendable, c.economy.colony_eus)
+    print(c.name, c.kind, c.populated, c.x, c.pn, c.mi_base, c.ambush, c.items, c.economy.spendable, c.economy.colony_eus)
 print([c.name for c in emdar.colonies()])
 `)
 	want := lines(
-		fmt.Sprintf(`Home home True 1 1 1000 {"CU": 7} %d 0`, home.Spendable),
-		fmt.Sprintf(`Pit mining True 5 2 50 {} %d %d`, pit.Spendable, pit.ColonyEUs),
+		fmt.Sprintf(`Home home True 1 1 1000 25 {"CU": 7} %d 0`, home.Spendable),
+		fmt.Sprintf(`Pit mining True 5 2 50 0 {} %d %d`, pit.Spendable, pit.ColonyEUs),
 		`["Home", "Pit", "Other"]`)
 	if got != want {
 		t.Errorf("got\n%s\nwant\n%s", got, want)

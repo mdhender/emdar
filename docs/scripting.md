@@ -317,7 +317,7 @@ Queries return structs (immutable; read with `.field`), lists, and dicts.
 | Kind | Unit |
 | --- | --- |
 | `gravity`, `mining_difficulty` | hundredths: 105 is 1.05 g, 204 is MD 2.04 |
-| `mi_base`, `ma_base` | tenths: 1058 is a base of 105.8 |
+| `mi_base`, `ma_base`, `hp_original_base` | tenths: 1058 is a base of 105.8 |
 | `fleet_percent_cost` | hundredths of a percent |
 | `penalty`, `econ_efficiency`, gas `percent` | percent |
 | `items`, `cargo` | dict of item abbreviation (`"CU"`, `"IU"`, `"AU"`, ...) to quantity; only non-zero quantities |
@@ -358,6 +358,8 @@ With `no`, that species; without it, a list of every species the scope sees.
 | `required_gas` | `struct(gas, min, max)` |
 | `neutral_gases`, `poison_gases` | lists of gas symbols |
 | `econ_units` | banked economic units |
+| `hp_original_base` | original home planet economic base when recovering from bombardment, else 0 |
+| `auto_orders` | boolean: whether automatic orders are enabled |
 | `fleet_cost` | fleet maintenance cost |
 | `fleet_percent_cost` | fleet maintenance cost as a share of production |
 | `colonies`, `ships` | how many named planets and ships it has |
@@ -371,7 +373,7 @@ The named planets of a species, home planet first; without `species`, those of e
 | `species`, `name`, `x`, `y`, `z`, `pn` | owner, name and location |
 | `kind` | `"home"`, `"mining"`, `"resort"`, `"colony"` (populated) or `"planet"` (named, not populated) |
 | `populated`, `disbanded`, `hidden` | booleans |
-| `shipyards`, `mi_base`, `ma_base`, `pop_units`, `siege_eff` | as the game stores them |
+| `shipyards`, `mi_base`, `ma_base`, `pop_units`, `siege_eff`, `ambush` | as the game stores them (`ambush` is EUs committed to ambush preparations) |
 | `ius_needed`, `aus_needed`, `auto_ius`, `auto_aus`, `ius_to_install`, `aus_to_install` | units awaited, loaded and being installed |
 | `items` | inventory |
 | `economy` | the planet's production for the next turn, or `None` when it is not populated |
