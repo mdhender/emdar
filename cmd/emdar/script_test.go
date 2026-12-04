@@ -54,8 +54,18 @@ check(scan.planets[sp.home.pn - 1].lsn == 0, "home lsn")
 check(len(emdar.scans(1)) >= 1, "scans")
 check(len(emdar.colonies()) == 4 and len(emdar.systems()) > 4, "all species")
 check(emdar.ships(1) == [] and emdar.turns()[1].released, "ships %s" % emdar.ships(1))
+check("Scan of home star system" in emdar.log(1, as_of = 0), "turn 0 log")
+check("Scan of home star system" not in emdar.log(1), "turn 1 log should not repeat turn 0")
 `)
 	cli("script", "--game", "alpha", gm, "--", "x")
+
+	ownLog := write("own_log.star", `
+if "Scan of home star system" not in emdar.log(as_of = 0):
+    fail("species 2 turn 0 log missing home scan")
+if "Bantustan" not in emdar.log(as_of = 0):
+    fail("species 2 turn 0 log missing species name")
+`)
+	cli("script", "--game", "alpha", "--species", "2", ownLog)
 
 	own := write("own.star", `
 if [s.no for s in emdar.species()] != [2]:

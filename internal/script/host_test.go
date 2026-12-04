@@ -43,7 +43,8 @@ func testWorld(turn int) *model.World {
 	home2.RecordScan(2, 0)
 
 	sp1 := &model.Species{ID: 1, Name: "One", X: 1, Y: 1, Z: 1, PN: 1, RequiredGas: model.O2, RequiredGasMin: 10, RequiredGasMax: 30,
-		TechLevel: [6]int{10 + turn, 10, 1, 2, 3, 1}, EconUnits: 500}
+		TechLevel: [6]int{10 + turn, 10, 1, 2, 3, 1}, EconUnits: 500,
+		Log: []byte(fmt.Sprintf("turn %d log for One\n", turn))}
 	sp1.PoisonGas[0] = model.NH3
 	sp1.Namplas = []*model.Nampla{
 		{Name: "Home", X: 1, Y: 1, Z: 1, PN: 1, Status: model.HomePlanet | model.Populated, MiBase: 1000, MaBase: 500, PopUnits: 1500, Shipyards: 1},
@@ -59,6 +60,9 @@ func testWorld(turn int) *model.World {
 
 	sp2 := &model.Species{ID: 2, Name: "Two", X: 9, Y: 9, Z: 9, PN: 1, RequiredGas: model.O2, RequiredGasMin: 10, RequiredGasMax: 30,
 		TechLevel: [6]int{10, 10, 1, 1, 1, 1}}
+	if turn > 0 {
+		sp2.Log = []byte(fmt.Sprintf("turn %d log for Two\n", turn))
+	}
 	sp2.Namplas = []*model.Nampla{{Name: "Other", X: 9, Y: 9, Z: 9, PN: 1, Status: model.HomePlanet | model.Populated, MiBase: 900, MaBase: 400}}
 	sp2.NumNamplas = 1
 
@@ -488,6 +492,54 @@ print([p.econ_efficiency for p in emdar.scan(9, 9, 9).planets])
 `)
 	if want := lines("[100, 77]", "[100, 100]", "[88]"); got != want {
 		t.Errorf("gm econ_efficiency: got %q, want %q", got, want)
+	}
+}
+
+func TestLog(t *testing.T) {
+	// Gamemaster scope reads any species' log for any readable turn (including open turn).
+	got := mustRun(t, 0, `
+print(repr(emdar.log(1)))
+print(repr(emdar.log(1, as_of = 0)))
+print(repr(emdar.log(1, as_of = 3)))
+print(repr(emdar.log(2, as_of = 0)))
+print(repr(emdar.log(2, as_of = 1)))
+`)
+	want := lines(
+		`"turn 2 log for One\n"`,
+		`"turn 0 log for One\n"`,
+		`"turn 3 log for One\n"`,
+		`""`,
+		`"turn 1 log for Two\n"`,
+	)
+	if got != want {
+		t.Errorf("gm log:\ngot\n%s\nwant\n%s", got, want)
+	}
+	if _, err := run(t, 0, `emdar.log()`); err == nil || !strings.Contains(err.Error(), "species is required in the gamemaster scope") {
+		t.Errorf("gm log without species: err = %v", err)
+	}
+	if _, err := run(t, 0, `emdar.log(5)`); err == nil || !strings.Contains(err.Error(), "species 5 is not in the game") {
+		t.Errorf("gm log for unknown species: err = %v", err)
+	}
+
+	// Species scope defaults to its own species and reads released turns only.
+	got = mustRun(t, 1, `
+print(repr(emdar.log()))
+print(repr(emdar.log(as_of = 0)))
+print(repr(emdar.log(1, as_of = 1)))
+`)
+	want = lines(
+		`"turn 2 log for One\n"`,
+		`"turn 0 log for One\n"`,
+		`"turn 1 log for One\n"`,
+	)
+	if got != want {
+		t.Errorf("species 1 log:\ngot\n%s\nwant\n%s", got, want)
+	}
+	if _, err := run(t, 1, `emdar.log(2)`); err == nil || !strings.Contains(err.Error(), "not visible to species 1") {
+		t.Errorf("species 1 reading species 2 log: err = %v", err)
+	}
+	if _, err := run(t, 1, `emdar.log(as_of = 3)`); err == nil || !strings.Contains(err.Error(), "as_of 3 is not a turn this scope may read") {
+		t.Errorf("species 1 reading open turn log: err = %v", err)
 	}
 }
 

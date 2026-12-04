@@ -1,7 +1,7 @@
 # Scripting emdar
 
 `emdar script` runs a [Starlark](https://github.com/google/starlark-go/blob/master/doc/spec.md) script against one game.
-The script reads species, colonies, ships, star systems and scans through the predeclared `emdar` module, as of any turn.
+The script reads species, colonies, ships, star systems, scans and event logs through the predeclared `emdar` module, as of any turn.
 It never parses turn reports or queries `emdar.db`, and it cannot change the game.
 
 This document has four parts:
@@ -303,10 +303,10 @@ Starlark's `%` formatting has no width or alignment flags, and there is no `**` 
 
 ### Scopes
 
-| Scope | Species | Colonies and ships | Systems | Scans |
-| --- | --- | --- | --- | --- |
-| Gamemaster | all | all | all, with `visited_by` | any system |
-| Species N | N only | N's only | all, with `visited` | systems N has scanned |
+| Scope | Species | Colonies and ships | Systems | Scans | Logs |
+| --- | --- | --- | --- | --- | --- |
+| Gamemaster | all | all | all, with `visited_by` | any system | any species |
+| Species N | N only | N's only | all, with `visited` | systems N has scanned | N's only |
 
 Asking for another species in a species scope, or scanning a system the species has not scanned, is an error.
 
@@ -446,6 +446,12 @@ In the gamemaster scope, `planets` come from `as_of`, and `scanned_turn` is the 
 
 The scans of every system the species has scanned, as `emdar.scan` returns them.
 In the gamemaster scope without `species`: every system, without `lsn`.
+
+### `emdar.log(species = None, as_of = None)`
+
+The species' event log for the turn, as a string (empty when the species had no events that turn).
+In a species scope, `species` defaults to the script's species.
+In the gamemaster scope, `species` is required.
 
 ## Explanation
 
