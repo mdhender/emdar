@@ -21,7 +21,7 @@ func newScriptCmd(parent *ff.FlagSet, dbPath *string) *ff.Command {
 		LongHelp: "Runs FILE.star with the emdar module, which reads species, colonies, ships,\n" +
 			"systems and scans as of any turn (as_of). Without --species the script sees\n" +
 			"everything; with it, only that species' own data and the systems it has\n" +
-			"visited, as of released turns. ARGs are the script's emdar.args.\n" +
+			"scanned, as of released turns. ARGs are the script's emdar.args.\n" +
 			"See docs/scripting.md.",
 		Flags: fs,
 		Exec: func(ctx context.Context, args []string) error {

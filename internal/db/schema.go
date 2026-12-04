@@ -300,6 +300,21 @@ CREATE TABLE world_system_visit (
   FOREIGN KEY (game_id, turn_no) REFERENCES turn(game_id, turn_no) ON DELETE CASCADE
 ) WITHOUT ROWID;
 
+-- Dated relation: a species has scanned a system.
+CREATE TABLE world_system_scan (
+  game_id    INTEGER NOT NULL,
+  species_id INTEGER NOT NULL,
+  x          INTEGER NOT NULL,
+  y          INTEGER NOT NULL,
+  z          INTEGER NOT NULL,
+  turn_no    INTEGER NOT NULL,
+  is_active  INTEGER NOT NULL,
+  PRIMARY KEY (game_id, species_id, x, y, z, turn_no),
+  FOREIGN KEY (game_id, species_id) REFERENCES species(game_id, id),
+  FOREIGN KEY (game_id, x, y, z) REFERENCES world_system(game_id, x, y, z) ON DELETE CASCADE,
+  FOREIGN KEY (game_id, turn_no) REFERENCES turn(game_id, turn_no) ON DELETE CASCADE
+) WITHOUT ROWID;
+
 -- Dated relation: species species_id has met species contact_id.
 CREATE TABLE world_species_contact (
   game_id    INTEGER NOT NULL,

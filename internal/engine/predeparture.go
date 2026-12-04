@@ -1110,6 +1110,12 @@ func (p *orderPhase) scan(e orders.Entry) {
 	if p.inTransit(e, sh, "Ship is still under construction.") {
 		return
 	}
+	for _, s := range p.w.Systems {
+		if s.X == sh.X && s.Y == sh.Y && s.Z == sh.Z {
+			model.SetSpeciesBit(&s.ScannedBy, p.sp.ID)
+			break
+		}
+	}
 	p.direct("\nScan done by " + shipNameTruncated(sh) + ":\n\n")
 	p.direct(scanReport(p.w, p.sp, sh.X, sh.Y, sh.Z))
 	p.direct("\n")

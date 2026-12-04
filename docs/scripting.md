@@ -306,9 +306,9 @@ Starlark's `%` formatting has no width or alignment flags, and there is no `**` 
 | Scope | Species | Colonies and ships | Systems | Scans |
 | --- | --- | --- | --- | --- |
 | Gamemaster | all | all | all, with `visited_by` | any system |
-| Species N | N only | N's only | all, with `visited` | systems N has visited |
+| Species N | N only | N's only | all, with `visited` | systems N has scanned |
 
-Asking for another species in a species scope, or scanning a system the species has not visited, is an error.
+Asking for another species in a species scope, or scanning a system the species has not scanned, is an error.
 
 ### Values
 
@@ -422,7 +422,7 @@ Every star system.
 | `star` | type, color and size, such as `"dG6"` |
 | `planets` | how many planets |
 | `home_system` | boolean |
-| `wormhole` | `struct(x, y, z)` of the other end, or `None`; in a species scope, shown once the species has visited |
+| `wormhole` | `struct(x, y, z)` of the other end, or `None`; in a species scope, shown once the species has scanned the system |
 | `visited_by` | gamemaster scope: list of the species numbers that have visited; species scope: `None` |
 | `visited` | species scope: whether the species has visited; gamemaster scope: `None` |
 
@@ -442,7 +442,7 @@ In a species scope, `species` defaults to the script's species.
 
 ### `emdar.scans(species = None, as_of = None)`
 
-The scans of every system the species has visited, as `emdar.scan` returns them.
+The scans of every system the species has scanned, as `emdar.scan` returns them.
 In the gamemaster scope without `species`: every system, without `lsn`.
 
 ## Explanation
@@ -464,7 +464,7 @@ So scripts read and print, and other commands act on what they print: `tools/gro
 
 `as_of` T is the world after turn T: the state the players' turn T reports describe and their turn T+1 orders are written against.
 It is the world as of that turn, not what a species saw when it last looked.
-The database records which systems each species has visited, but not when it last scanned them, so a scan shows the planets as they are as of T.
+The database records which systems each species has scanned, but not when it last scanned them, so a scan shows the planets as they are as of T.
 A mined planet's mining difficulty rises, for example, and a scan as of turn 9 shows the turn 9 value even if the species last visited on turn 3.
 To see the planet as it was on turn 3, ask with `as_of = 3`.
 
@@ -472,7 +472,7 @@ To see the planet as it was on turn 3, ask with `as_of = 3`.
 
 The same interface serves the gamemaster and the players' agents.
 The gamemaster scope sees everything, including a candidate run of the open turn that has not been released.
-A species scope sees what that species is entitled to: its own species, colonies and ships, the star list every player has, and the planets of systems it has visited.
+A species scope sees what that species is entitled to: its own species, colonies and ships, the star list every player has, and the planets of systems it has scanned.
 A candidate turn may still be discarded and rerun, so a species may not read it.
 
 ### Why Starlark

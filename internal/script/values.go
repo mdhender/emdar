@@ -265,7 +265,7 @@ func (h *Host) systemValue(w *model.World, s *model.System) starlark.Value {
 		d["visited"] = starlark.Bool(model.ContactBit(s.VisitedBy, h.species-1))
 	}
 	d["wormhole"] = starlark.None
-	if s.WormHere && (h.species == 0 || model.ContactBit(s.VisitedBy, h.species-1)) {
+	if s.WormHere && (h.species == 0 || model.ContactBit(s.ScannedBy, h.species-1)) {
 		d["wormhole"] = newStruct(starlark.StringDict{
 			"x": starlark.MakeInt(s.WormX), "y": starlark.MakeInt(s.WormY), "z": starlark.MakeInt(s.WormZ),
 		})

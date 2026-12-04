@@ -54,7 +54,7 @@ type Loader func(ctx context.Context, turn int) (*model.World, error)
 
 // Host runs scripts against one game under a fixed scope: the gamemaster
 // (species 0), who sees everything, or one species, which sees only its own
-// species, colonies and ships, and the systems it has visited, and only as
+// species, colonies and ships, and the systems it has scanned, and only as
 // of released turns.
 type Host struct {
 	game     Game
@@ -372,13 +372,13 @@ func (h *Host) scan(_ *starlark.Thread, fn *starlark.Builtin, args starlark.Tupl
 	if sys == nil {
 		return nil, fmt.Errorf("%s: there is no star system at %d %d %d", fn.Name(), x, y, z)
 	}
-	if h.species != 0 && !model.ContactBit(sys.VisitedBy, h.species-1) {
-		return nil, fmt.Errorf("%s: species %d has not visited the system at %d %d %d", fn.Name(), h.species, x, y, z)
+	if h.species != 0 && !model.ContactBit(sys.ScannedBy, h.species-1) {
+		return nil, fmt.Errorf("%s: species %d has not scanned the system at %d %d %d", fn.Name(), h.species, x, y, z)
 	}
 	return h.scanValue(w, sys, sp), nil
 }
 
-// scans returns the scan of every system a species has visited: for the
+// scans returns the scan of every system a species has scanned: for the
 // gamemaster with no species, every system.
 func (h *Host) scans(_ *starlark.Thread, fn *starlark.Builtin, args starlark.Tuple, kwargs []starlark.Tuple) (starlark.Value, error) {
 	var species, asOf starlark.Value
@@ -400,7 +400,7 @@ func (h *Host) scans(_ *starlark.Thread, fn *starlark.Builtin, args starlark.Tup
 	}
 	var out []starlark.Value
 	for _, s := range w.Systems {
-		if sp != nil && !model.ContactBit(s.VisitedBy, sp.ID-1) {
+		if sp != nil && !model.ContactBit(s.ScannedBy, sp.ID-1) {
 			continue
 		}
 		out = append(out, h.scanValue(w, s, sp))

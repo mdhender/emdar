@@ -40,6 +40,7 @@ type System struct {
 	WormZ      int
 	Message    int
 	VisitedBy  [NumContactWords]uint32
+	ScannedBy  [NumContactWords]uint32
 	Planets    []*Planet // ordered by orbit
 }
 
