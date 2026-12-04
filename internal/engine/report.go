@@ -367,36 +367,19 @@ func (r *reporter) doPlanetReport(nampla *model.Nampla, ships []*model.Ship, sp 
 		r.printf("\nIMPORTANT!  This planet is actively hiding from alien observation!\n")
 	}
 
-	rawMaterialUnits := (10 * sp.TechLevel[model.MI] * nampla.MiBase) / planet.MiningDifficulty
-	productionCapacity := (sp.TechLevel[model.MA] * nampla.MaBase) / 10
-
-	lsNeeded := lifeSupportNeeded(sp, r.homePlanet, planet)
-	var productionPenalty int
-	if lsNeeded == 0 {
-		productionPenalty = 0
-	} else {
-		productionPenalty = (100 * lsNeeded) / sp.TechLevel[model.LS]
-	}
-
-	r.printf("\nProduction penalty = %d%% (LSN = %d)\n", productionPenalty, lsNeeded)
+	e := PlanetEconomy(sp, nampla)
+	r.printf("\nProduction penalty = %d%% (LSN = %d)\n", e.Penalty, e.LSN)
 	r.printf("\nEconomic efficiency = %d%%\n", planet.EconEfficiency)
-
-	rawMaterialUnits -= (productionPenalty * rawMaterialUnits) / 100
-	rawMaterialUnits = ((planet.EconEfficiency * rawMaterialUnits) + 50) / 100
-	productionCapacity -= (productionPenalty * productionCapacity) / 100
-	productionCapacity = ((planet.EconEfficiency * productionCapacity) + 50) / 100
 
 	if nampla.MiBase > 0 {
 		r.printf("\nMining base = %d.%d", nampla.MiBase/10, nampla.MiBase%10)
 		r.printf(" (MI = %d, MD = %d.%02d)\n", sp.TechLevel[model.MI], planet.MiningDifficulty/100, planet.MiningDifficulty%100)
 		if nampla.Status&model.MiningColony != 0 {
-			n1 := (2 * rawMaterialUnits) / 3
-			n2 := ((r.fleetPercentCost * n1) + 5000) / 10000
-			n3 := n1 - n2
-			r.printf("   This mining colony will generate %d - %d = %d economic units this turn.\n", n1, n2, n3)
-			nampla.UseOnAmbush = n3
+			n1 := (2 * e.RawMaterials) / 3
+			r.printf("   This mining colony will generate %d - %d = %d economic units this turn.\n", n1, n1-e.ColonyEUs, e.ColonyEUs)
+			nampla.UseOnAmbush = e.ColonyEUs
 		} else {
-			r.printf("   %d raw material units will be produced this turn.\n", rawMaterialUnits)
+			r.printf("   %d raw material units will be produced this turn.\n", e.RawMaterials)
 		}
 	}
 
@@ -407,37 +390,23 @@ func (r *reporter) doPlanetReport(nampla *model.Nampla, ships []*model.Ship, sp 
 		r.printf("Manufacturing base = %d.%d", nampla.MaBase/10, nampla.MaBase%10)
 		r.printf(" (MA = %d)\n", sp.TechLevel[model.MA])
 		if nampla.Status&model.ResortColony != 0 {
-			n1 := (2 * productionCapacity) / 3
-			n2 := ((r.fleetPercentCost * n1) + 5000) / 10000
-			n3 := n1 - n2
-			r.printf("   This resort colony will generate %d - %d = %d economic units this turn.\n", n1, n2, n3)
-			nampla.UseOnAmbush = n3
+			n1 := (2 * e.Capacity) / 3
+			r.printf("   This resort colony will generate %d - %d = %d economic units this turn.\n", n1, n1-e.ColonyEUs, e.ColonyEUs)
+			nampla.UseOnAmbush = e.ColonyEUs
 		} else {
-			r.printf("   Production capacity this turn will be %d.\n", productionCapacity)
+			r.printf("   Production capacity this turn will be %d.\n", e.Capacity)
 		}
 	}
 
-	if nampla.ItemQuantity[model.RM] > 0 {
+	if e.CarriedRM > 0 {
 		r.printf("\n%ss (%s,C%d) carried over from last turn = %d\n",
-			model.ItemName[model.RM], model.ItemAbbr[model.RM], model.ItemCarryCapacity[model.RM], nampla.ItemQuantity[model.RM])
+			model.ItemName[model.RM], model.ItemAbbr[model.RM], model.ItemCarryCapacity[model.RM], e.CarriedRM)
 	}
 
-	rawMaterialUnits += nampla.ItemQuantity[model.RM]
-	var availableToSpend int
-	if rawMaterialUnits > productionCapacity {
-		availableToSpend = productionCapacity
-		nampla.Special = rawMaterialUnits - productionCapacity
-	} else {
-		availableToSpend = rawMaterialUnits
-		nampla.Special = 0
-	}
-
-	n1 := availableToSpend
-	n2 := ((r.fleetPercentCost * n1) + 5000) / 10000
-	n3 := n1 - n2
+	nampla.Special = e.Surplus
 	if nampla.Status&model.MiningColony == 0 && nampla.Status&model.ResortColony == 0 {
-		r.printf("\nTotal available for spending this turn = %d - %d = %d\n", n1, n2, n3)
-		nampla.UseOnAmbush = n3
+		r.printf("\nTotal available for spending this turn = %d - %d = %d\n", e.Available, e.Maintenance, e.Spendable)
+		nampla.UseOnAmbush = e.Spendable
 		r.printf("\nShipyard capacity = %d\n", nampla.Shipyards)
 	}
 

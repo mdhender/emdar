@@ -34,6 +34,7 @@ func runCLIErr(t *testing.T, args ...string) error {
 			newCorrectCmd(rootFlags, dbPath),
 			newReportCmd(rootFlags, dbPath),
 			newViewCmd(rootFlags, dbPath),
+			newScriptCmd(rootFlags, dbPath),
 			newVersionCmd(rootFlags),
 		},
 	}

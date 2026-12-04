@@ -21,6 +21,8 @@ internal/data/store/  # minimal Store interface the engine talks to
 internal/model/       # domain model (World, Species, System, Planet, Nampla, Ship)
 internal/config/      # species configuration reader (.cfg and .json)
 internal/cerrs/       # constant sentinel errors
+internal/script/      # read-only Starlark host for `emdar script`
+docs/scripting.md     # scripting reference (the emdar module, scope, as_of)
 docs/temporal-data.md # effective-dated world tables design and settled decision record
 testdata/             # species.cfg and scenario orders for the behaviour suite
 tools/                # shared assets (e.g. noorders.txt) and reusable scripts
@@ -60,6 +62,7 @@ tools/                # shared assets (e.g. noorders.txt) and reusable scripts
 
 - `@WORKFLOW.md` — priorities, checks (`gofmt -l .`, `go vet ./...`, `go test ./...`), semantic versioning (`version.go` bump on every Go code change), `tmp/` scratch directory rule, and commit-to-`main` Git workflow.
 - `@TOOLING.md` — prefer dedicated reusable tools under `tools/` over ad-hoc shell pipelines.
+- To inspect game state, use `emdar script` (`docs/scripting.md`) rather than SQL queries against `emdar.db` or parsing turn reports.
 
 ## Style
 

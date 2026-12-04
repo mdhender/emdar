@@ -35,6 +35,7 @@ func main() {
 			newCorrectCmd(rootFlags, dbPath),
 			newReportCmd(rootFlags, dbPath),
 			newViewCmd(rootFlags, dbPath),
+			newScriptCmd(rootFlags, dbPath),
 			newVersionCmd(rootFlags),
 		},
 	}

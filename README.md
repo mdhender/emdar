@@ -51,6 +51,7 @@ Every flag can also be set via an environment variable with the `EMDAR_` prefix 
 - `emdar correct <species|list|withdraw>`: store gamemaster corrections to a species (tech levels, economic units, home base, government type) that every run of the open turn applies before its first phase.
 - `emdar report <show|write>`: read stored turn reports or export them to disk.
 - `emdar view <list|scan|stats|show>`: read-only gamemaster views as of any turn (`--turn T`).
+- `emdar script --game G [--species N] FILE.star`: run a read-only Starlark script that queries species, colonies, ships, systems and scans as of any turn (see `docs/scripting.md`).
 - `emdar version`: print the version from `version.go`.
 
 ## Layout
@@ -62,6 +63,8 @@ Every flag can also be set via an environment variable with the `EMDAR_` prefix 
 - `internal/config/`: species configuration reader (`.cfg` and `.json`).
 - `internal/data/store/`: minimal `Store` interface used by the engine.
 - `internal/cerrs/`: constant sentinel errors.
+- `internal/script/`: sandboxed Starlark host behind `emdar script`.
+- `docs/scripting.md`: scripting reference.
 - `docs/temporal-data.md`: effective-dated temporal schema design and settled decision record.
 - `testdata/`: behaviour suite species config and scenario order files.
 

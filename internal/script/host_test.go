@@ -1,0 +1,254 @@
+package script_test
+
+import (
+	"bytes"
+	"context"
+	"fmt"
+	"strings"
+	"testing"
+
+	"github.com/mdhender/emdar/internal/engine"
+	"github.com/mdhender/emdar/internal/model"
+	"github.com/mdhender/emdar/internal/script"
+)
+
+// testWorld returns a two-species world as of turn: the mining difficulty
+// of the planet at 5 5 5 #2 is 100 plus turn, so a script can tell turns
+// apart.
+func testWorld(turn int) *model.World {
+	planet := func(orbit, md int, gases ...int) *model.Planet {
+		p := &model.Planet{Orbit: orbit, Diameter: 10, Gravity: 100, TemperatureClass: 10, PressureClass: 10,
+			MiningDifficulty: md, EconEfficiency: 100}
+		for i := 0; i+1 < len(gases); i += 2 {
+			p.Gas[i/2], p.GasPercent[i/2] = gases[i], gases[i+1]
+		}
+		return p
+	}
+	home1 := &model.System{X: 1, Y: 1, Z: 1, HomeSystem: true, Planets: []*model.Planet{
+		planet(1, 200, model.N2, 80, model.O2, 20), planet(2, 300, model.NH3, 100)}}
+	far := &model.System{X: 5, Y: 5, Z: 5, Planets: []*model.Planet{
+		planet(1, 150, model.N2, 100), planet(2, 100+turn, model.N2, 70, model.O2, 30)}}
+	home2 := &model.System{X: 9, Y: 9, Z: 9, HomeSystem: true, Planets: []*model.Planet{
+		planet(1, 200, model.N2, 80, model.O2, 20)}}
+	for _, s := range []*model.System{home1, far, home2} {
+		for _, p := range s.Planets {
+			p.System = s
+		}
+	}
+	model.SetSpeciesBit(&home1.VisitedBy, 1)
+	model.SetSpeciesBit(&far.VisitedBy, 1)
+	model.SetSpeciesBit(&home2.VisitedBy, 2)
+
+	sp1 := &model.Species{ID: 1, Name: "One", X: 1, Y: 1, Z: 1, PN: 1, RequiredGas: model.O2, RequiredGasMin: 10, RequiredGasMax: 30,
+		TechLevel: [6]int{10 + turn, 10, 1, 2, 3, 1}, EconUnits: 500}
+	sp1.PoisonGas[0] = model.NH3
+	sp1.Namplas = []*model.Nampla{
+		{Name: "Home", X: 1, Y: 1, Z: 1, PN: 1, Status: model.HomePlanet | model.Populated, MiBase: 1000, MaBase: 500, PopUnits: 1500, Shipyards: 1},
+		{Name: "Pit", X: 5, Y: 5, Z: 5, PN: 2, Status: model.Colony | model.Populated | model.MiningColony, MiBase: 50},
+	}
+	sp1.Namplas[0].ItemQuantity[model.CU] = 7
+	sp1.NumNamplas = len(sp1.Namplas)
+	hauler := &model.Ship{Name: "Hauler", X: 1, Y: 1, Z: 1, PN: 1, Status: model.InOrbit, Class: model.TR, Tonnage: 10,
+		LoadingPoint: 9999, UnloadingPoint: 1, DestX: 5, DestY: 5, DestZ: 5}
+	hauler.ItemQuantity[model.CU] = 20
+	sp1.Ships = []*model.Ship{hauler, {Name: "Gone", PN: 99}}
+	sp1.NumShips = len(sp1.Ships)
+
+	sp2 := &model.Species{ID: 2, Name: "Two", X: 9, Y: 9, Z: 9, PN: 1, RequiredGas: model.O2, RequiredGasMin: 10, RequiredGasMax: 30,
+		TechLevel: [6]int{10, 10, 1, 1, 1, 1}}
+	sp2.Namplas = []*model.Nampla{{Name: "Other", X: 9, Y: 9, Z: 9, PN: 1, Status: model.HomePlanet | model.Populated, MiBase: 900, MaBase: 400}}
+	sp2.NumNamplas = 1
+
+	w := &model.World{Systems: []*model.System{home1, far, home2}, Species: []*model.Species{sp1, sp2}}
+	w.Resolve()
+	return w
+}
+
+// game is a game with turns 0 to 2 released and turn 3 open.
+var game = script.Game{ID: 7, Name: "test", Seed: 42, OpenTurn: 3, HasOpenTurn: true, ReleasedTurn: 2, HasReleasedTurn: true}
+
+// run runs src in the given scope and returns what it printed, or the error.
+func run(t *testing.T, species int, src string, args ...string) (string, error) {
+	t.Helper()
+	loads := map[int]int{}
+	load := func(_ context.Context, turn int) (*model.World, error) {
+		loads[turn]++
+		if loads[turn] > 1 {
+			t.Errorf("turn %d loaded %d times", turn, loads[turn])
+		}
+		return testWorld(turn), nil
+	}
+	h := script.New(game, load, species)
+	var out bytes.Buffer
+	h.SetOutput(&out)
+	err := h.Run(t.Context(), "test.star", src, args)
+	return out.String(), err
+}
+
+func mustRun(t *testing.T, species int, src string, args ...string) string {
+	t.Helper()
+	out, err := run(t, species, src, args...)
+	if err != nil {
+		t.Fatalf("script failed: %v", err)
+	}
+	return out
+}
+
+func lines(s ...string) string { return strings.Join(s, "\n") + "\n" }
+
+func TestGameTurnsAndArgs(t *testing.T) {
+	got := mustRun(t, 0, `
+print(emdar.game.name, emdar.game.open_turn, emdar.game.released_turn, emdar.scope)
+print([(t.turn, t.released) for t in emdar.turns()])
+print(emdar.args)
+`, "a", "b")
+	want := lines(`test 3 2 None`, `[(0, True), (1, True), (2, True), (3, False)]`, `("a", "b")`)
+	if got != want {
+		t.Errorf("got\n%s\nwant\n%s", got, want)
+	}
+
+	got = mustRun(t, 1, `print(emdar.scope, [t.turn for t in emdar.turns()])`)
+	if want := lines(`1 [0, 1, 2]`); got != want {
+		t.Errorf("species scope: got %q, want %q", got, want)
+	}
+}
+
+func TestAsOf(t *testing.T) {
+	src := `
+def md(as_of = None):
+    return emdar.scan(5, 5, 5, as_of = as_of).planets[1].mining_difficulty
+print(md(), md(0), md(3), emdar.species(1).tech.mi, emdar.species(1, as_of = 1).tech.mi)
+`
+	if got, want := mustRun(t, 0, src), lines(`102 100 103 12 11`); got != want {
+		t.Errorf("got %q, want %q", got, want)
+	}
+	// A species reads released turns only.
+	_, err := run(t, 1, `emdar.species(as_of = 3)`)
+	if err == nil || !strings.Contains(err.Error(), "as_of 3 is not a turn this scope may read (0 to 2)") {
+		t.Errorf("species reading the open turn: err = %v", err)
+	}
+	_, err = run(t, 0, `emdar.colonies(as_of = 4)`)
+	if err == nil || !strings.Contains(err.Error(), "as_of 4 is not a turn") {
+		t.Errorf("gamemaster reading past the open turn: err = %v", err)
+	}
+}
+
+func TestSpecies(t *testing.T) {
+	got := mustRun(t, 0, `
+sp = emdar.species(1)
+print(sp.no, sp.name, sp.home.name, sp.home.x, sp.tech.mi, sp.tech.ls, sp.econ_units)
+print(sp.required_gas.gas, sp.required_gas.min, sp.required_gas.max, sp.poison_gases)
+print(sp.colonies, sp.ships, [s.name for s in emdar.species()])
+`)
+	want := lines(`1 One Home 1 12 3 500`, `O2 10 30 ["NH3"]`, `2 1 ["One", "Two"]`)
+	if got != want {
+		t.Errorf("got\n%s\nwant\n%s", got, want)
+	}
+}
+
+func TestColonies(t *testing.T) {
+	w := testWorld(2)
+	sp := w.Species[0]
+	home := engine.PlanetEconomy(sp, sp.Namplas[0])
+	pit := engine.PlanetEconomy(sp, sp.Namplas[1])
+
+	got := mustRun(t, 0, `
+for c in emdar.colonies(1):
+    print(c.name, c.kind, c.populated, c.x, c.pn, c.mi_base, c.items, c.economy.spendable, c.economy.colony_eus)
+print([c.name for c in emdar.colonies()])
+`)
+	want := lines(
+		fmt.Sprintf(`Home home True 1 1 1000 {"CU": 7} %d 0`, home.Spendable),
+		fmt.Sprintf(`Pit mining True 5 2 50 {} %d %d`, pit.Spendable, pit.ColonyEUs),
+		`["Home", "Pit", "Other"]`)
+	if got != want {
+		t.Errorf("got\n%s\nwant\n%s", got, want)
+	}
+	if home.Spendable == 0 || pit.ColonyEUs == 0 {
+		t.Errorf("test world produces nothing: home %+v, pit %+v", home, pit)
+	}
+}
+
+func TestShips(t *testing.T) {
+	got := mustRun(t, 0, `
+for s in emdar.ships(1):
+    print(s.designation, s.ship_class, s.tonnage, s.status, s.cargo, s.cargo_room, s.loading_point, s.unloading_point, s.dest.x)
+`)
+	// A TR10 carries (10 + 10/2) * 10 = 150; 20 CUs take 20 of it.
+	if want := lines(`TR10 Hauler TR 10 in orbit {"CU": 20} 130 Home Pit 5`); got != want {
+		t.Errorf("got %q, want %q", got, want)
+	}
+}
+
+func TestScans(t *testing.T) {
+	got := mustRun(t, 0, `
+s = emdar.scan(1, 1, 1, species = 1)
+print(s.star != "", [(p.pn, p.lsn, p.mining_difficulty) for p in s.planets])
+print([(g.gas, g.percent) for g in s.planets[0].gases], [(n.species, n.name, n.kind) for n in s.planets[0].named])
+print(emdar.scan(1, 1, 1).planets[0].lsn)
+print([(x.x, x.y, x.z) for x in emdar.scans(1)], len(emdar.scans()))
+`)
+	// Planet 2 has NH3, poisonous to species 1, and lacks its O2.
+	w := testWorld(2)
+	lsn := engine.LifeSupportNeeded(w.Species[0], w.Species[0].HomePlanet(), w.Systems[0].Planets[1])
+	want := lines(
+		fmt.Sprintf(`True [(1, 0, 200), (2, %d, 300)]`, lsn),
+		`[("N2", 80), ("O2", 20)] [(1, "Home", "home")]`,
+		`None`,
+		`[(1, 1, 1), (5, 5, 5)] 3`)
+	if got != want {
+		t.Errorf("got\n%s\nwant\n%s", got, want)
+	}
+	if lsn == 0 {
+		t.Error("test world: planet 2 needs no life support")
+	}
+}
+
+func TestSpeciesScope(t *testing.T) {
+	// A species sees itself, the systems it visited, and its own colonies.
+	got := mustRun(t, 1, `
+print([s.no for s in emdar.species()], [c.name for c in emdar.colonies()], len(emdar.ships()))
+print([(s.x, s.visited, s.visited_by) for s in emdar.systems()])
+print([(x.x, x.planets[0].lsn) for x in emdar.scans()])
+`)
+	want := lines(`[1] ["Home", "Pit"] 1`, `[(1, True, None), (5, True, None), (9, False, None)]`, `[(1, 0), (5, 3)]`)
+	if got != want {
+		t.Errorf("got\n%s\nwant\n%s", got, want)
+	}
+
+	for _, src := range []string{`emdar.species(2)`, `emdar.colonies(2)`, `emdar.ships(species = 2)`, `emdar.scans(2)`} {
+		if _, err := run(t, 1, src); err == nil || !strings.Contains(err.Error(), "not visible to species 1") {
+			t.Errorf("%s: err = %v", src, err)
+		}
+	}
+	if _, err := run(t, 1, `emdar.scan(9, 9, 9)`); err == nil || !strings.Contains(err.Error(), "has not visited") {
+		t.Errorf("scan of an unvisited system: err = %v", err)
+	}
+	// Another species' colony on a visited planet is not shown.
+	got = mustRun(t, 2, `print(emdar.scan(9, 9, 9).planets[0].named[0].name)`)
+	if got != lines("Other") {
+		t.Errorf("species 2 own colony: got %q", got)
+	}
+}
+
+func TestErrorsAndSandbox(t *testing.T) {
+	for _, tc := range []struct{ src, want string }{
+		{`emdar.scan(0, 0, 0)`, "no star system at 0 0 0"},
+		{`emdar.species(5)`, "species 5 is not in the game"},
+		{`emdar.species("x")`, "species:"},
+		{`load("other.star", "x")`, "load not implemented"},
+		{`emdar.game.name = "x"`, "can't assign"},
+	} {
+		if _, err := run(t, 0, tc.src); err == nil || !strings.Contains(err.Error(), tc.want) {
+			t.Errorf("%s: err = %v, want %q", tc.src, err, tc.want)
+		}
+	}
+
+	h := script.New(game, func(context.Context, int) (*model.World, error) { return testWorld(0), nil }, 0)
+	h.SetOutput(&bytes.Buffer{})
+	h.SetMaxSteps(1000)
+	err := h.Run(t.Context(), "loop.star", "while True:\n    pass\n", nil)
+	if err == nil || !strings.Contains(err.Error(), "too many steps") {
+		t.Errorf("runaway script: err = %v", err)
+	}
+}
