@@ -10,6 +10,7 @@ import (
 	"github.com/mdhender/emdar/internal/db"
 	"github.com/mdhender/emdar/internal/engine"
 	"github.com/mdhender/emdar/internal/engine/behaviour"
+	"github.com/mdhender/emdar/internal/model"
 )
 
 const repoRoot = "../.."
@@ -225,4 +226,124 @@ func TestMultiGameTemporalLifecycle(t *testing.T) {
 	if len(games) != 1 || games[0].ID != g1.ID {
 		t.Fatalf("remaining games: got %d, want only Alpha", len(games))
 	}
+}
+
+func TestScannedTurnRoundTrip(t *testing.T) {
+	ctx := t.Context()
+	d, err := db.OpenMemory("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer d.Close()
+
+	g, err := d.CreateGame(ctx, "scangame", "ScanGame", 77)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfgs, err := behaviour.Species(repoRoot)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i := range cfgs {
+		if _, err := d.EnsureSpecies(ctx, g.ID, i+1); err != nil {
+			t.Fatal(err)
+		}
+	}
+	eng := engine.New(d.WorldStore(g.ID, 0), g.Name).WithSeed(g.Seed)
+	if _, err := eng.CreateGalaxy(ctx, engine.GalaxyOptions{Species: behaviour.GalaxySpecies}); err != nil {
+		t.Fatal(err)
+	}
+	if err := eng.CreateHomeSystemTemplates(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := eng.CreateSpecies(ctx, cfgs, behaviour.SpeciesRadius); err != nil {
+		t.Fatal(err)
+	}
+	if err := d.ReleaseTurn(ctx, g.ID, 0); err != nil {
+		t.Fatal(err)
+	}
+
+	w0, err := d.WorldStore(g.ID, 0).LoadWorld(ctx, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var home, other *model.System
+	for _, s := range w0.Systems {
+		if turn, ok := s.LastScanned(1); ok {
+			home = s
+			if turn != 0 {
+				t.Fatalf("turn 0 home LastScanned(1) = %d, want 0", turn)
+			}
+		} else if other == nil {
+			other = s
+		}
+	}
+	if home == nil || other == nil {
+		t.Fatalf("expected both a scanned home system and an unscanned system")
+	}
+
+	// Turn 1: species 1 scans other.
+	w1, err := d.WorldStore(g.ID, 1).LoadWorld(ctx, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, s := range w1.Systems {
+		if s.X == other.X && s.Y == other.Y && s.Z == other.Z {
+			s.RecordScan(1, 1)
+		}
+	}
+	if err := d.WorldStore(g.ID, 1).IngestWorld(ctx, "", w1); err != nil {
+		t.Fatal(err)
+	}
+	if err := d.ReleaseTurn(ctx, g.ID, 1); err != nil {
+		t.Fatal(err)
+	}
+
+	// Turn 2: no scan of other (remains scanned_turn 1).
+	w2, err := d.WorldStore(g.ID, 2).LoadWorld(ctx, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := d.WorldStore(g.ID, 2).IngestWorld(ctx, "", w2); err != nil {
+		t.Fatal(err)
+	}
+	if err := d.ReleaseTurn(ctx, g.ID, 2); err != nil {
+		t.Fatal(err)
+	}
+
+	// Turn 3: species 1 re-scans other.
+	w3, err := d.WorldStore(g.ID, 3).LoadWorld(ctx, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, s := range w3.Systems {
+		if s.X == other.X && s.Y == other.Y && s.Z == other.Z {
+			s.RecordScan(1, 3)
+		}
+	}
+	if err := d.WorldStore(g.ID, 3).IngestWorld(ctx, "", w3); err != nil {
+		t.Fatal(err)
+	}
+
+	checkOther := func(turn int, wantScanned bool, wantTurn int) {
+		t.Helper()
+		w, err := d.WorldStore(g.ID, turn).LoadWorld(ctx, "")
+		if err != nil {
+			t.Fatalf("load turn %d: %v", turn, err)
+		}
+		for _, s := range w.Systems {
+			if s.X == other.X && s.Y == other.Y && s.Z == other.Z {
+				gotTurn, ok := s.LastScanned(1)
+				if ok != wantScanned || gotTurn != wantTurn {
+					t.Errorf("turn %d: LastScanned(1) = (%d, %v), want (%d, %v)", turn, gotTurn, ok, wantTurn, wantScanned)
+				}
+				return
+			}
+		}
+		t.Fatalf("turn %d: system not found", turn)
+	}
+	checkOther(0, false, 0)
+	checkOther(1, true, 1)
+	checkOther(2, true, 1)
+	checkOther(3, true, 3)
 }

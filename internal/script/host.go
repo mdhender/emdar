@@ -199,15 +199,33 @@ func (h *Host) world(fn string, asOf starlark.Value) (*model.World, int, error) 
 		}
 		turn = t
 	}
+	w, err := h.loadWorld(fn, turn)
+	if err != nil {
+		return nil, 0, err
+	}
+	return w, turn, nil
+}
+
+// loadWorld returns the cached world for turn, loading it when not yet cached.
+func (h *Host) loadWorld(fn string, turn int) (*model.World, error) {
 	if w, ok := h.worlds[turn]; ok {
-		return w, turn, nil
+		return w, nil
 	}
 	w, err := h.load(h.ctx, turn)
 	if err != nil {
-		return nil, 0, fmt.Errorf("%s: load turn %d: %w", fn, turn, err)
+		return nil, fmt.Errorf("%s: load turn %d: %w", fn, turn, err)
 	}
 	h.worlds[turn] = w
-	return w, turn, nil
+	return w, nil
+}
+
+func findSystem(w *model.World, x, y, z int) *model.System {
+	for _, s := range w.Systems {
+		if s.X == x && s.Y == y && s.Z == z {
+			return s
+		}
+	}
+	return nil
 }
 
 // speciesList resolves an optional species argument to the species a query
@@ -366,20 +384,31 @@ func (h *Host) scan(_ *starlark.Thread, fn *starlark.Builtin, args starlark.Tupl
 	case h.species != 0:
 		sp = w.SpeciesByNumber(h.species)
 	}
-	var sys *model.System
-	for _, s := range w.Systems {
-		if s.X == x && s.Y == y && s.Z == z {
-			sys = s
-			break
-		}
-	}
+	sys := findSystem(w, x, y, z)
 	if sys == nil {
 		return nil, fmt.Errorf("%s: there is no star system at %d %d %d", fn.Name(), x, y, z)
 	}
-	if h.species != 0 && !model.ContactBit(sys.ScannedBy, h.species-1) {
-		return nil, fmt.Errorf("%s: species %d has not scanned the system at %d %d %d", fn.Name(), h.species, x, y, z)
+	scanSys := sys
+	scannedTurn := starlark.Value(starlark.None)
+	if h.species != 0 {
+		turn, ok := sys.LastScanned(h.species)
+		if !ok {
+			return nil, fmt.Errorf("%s: species %d has not scanned the system at %d %d %d", fn.Name(), h.species, x, y, z)
+		}
+		sw, err := h.loadWorld(fn.Name(), turn)
+		if err != nil {
+			return nil, err
+		}
+		if s := findSystem(sw, x, y, z); s != nil {
+			scanSys = s
+		}
+		scannedTurn = starlark.MakeInt(turn)
+	} else if sp != nil {
+		if turn, ok := sys.LastScanned(sp.ID); ok {
+			scannedTurn = starlark.MakeInt(turn)
+		}
 	}
-	return h.scanValue(w, sys, sp), nil
+	return h.scanValue(w, scanSys, sp, scannedTurn), nil
 }
 
 // scans returns the scan of every system a species has scanned: for the
@@ -404,10 +433,25 @@ func (h *Host) scans(_ *starlark.Thread, fn *starlark.Builtin, args starlark.Tup
 	}
 	var out []starlark.Value
 	for _, s := range w.Systems {
-		if sp != nil && !model.ContactBit(s.ScannedBy, sp.ID-1) {
-			continue
+		scanSys := s
+		scannedTurn := starlark.Value(starlark.None)
+		if sp != nil {
+			turn, ok := s.LastScanned(sp.ID)
+			if !ok {
+				continue
+			}
+			scannedTurn = starlark.MakeInt(turn)
+			if h.species != 0 {
+				sw, err := h.loadWorld(fn.Name(), turn)
+				if err != nil {
+					return nil, err
+				}
+				if ss := findSystem(sw, s.X, s.Y, s.Z); ss != nil {
+					scanSys = ss
+				}
+			}
 		}
-		out = append(out, h.scanValue(w, s, sp))
+		out = append(out, h.scanValue(w, scanSys, sp, scannedTurn))
 	}
 	return starlark.NewList(out), nil
 }

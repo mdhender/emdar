@@ -65,7 +65,7 @@ var (
 	tblTech       = &worldTable{name: "world_species_tech", sparse: true, key: []string{"species_id", "tech"},
 		cols: []string{"level", "init_level", "knowledge", "eps"}}
 	tblVisit   = &worldTable{name: "world_system_visit", sparse: true, key: []string{"species_id", "x", "y", "z"}, cols: []string{"is_active"}}
-	tblScan    = &worldTable{name: "world_system_scan", sparse: true, key: []string{"species_id", "x", "y", "z"}, cols: []string{"is_active"}}
+	tblScan    = &worldTable{name: "world_system_scan", sparse: true, key: []string{"species_id", "x", "y", "z"}, cols: []string{"is_active", "scanned_turn"}}
 	tblContact = &worldTable{name: "world_species_contact", sparse: true, key: []string{"species_id", "contact_id"}, cols: []string{"is_active"}}
 	tblAlly    = &worldTable{name: "world_species_ally", sparse: true, key: []string{"species_id", "ally_id"}, cols: []string{"is_active"}}
 	tblEnemy   = &worldTable{name: "world_species_enemy", sparse: true, key: []string{"species_id", "enemy_id"}, cols: []string{"is_active"}}
@@ -352,8 +352,8 @@ func worldRows(w *model.World, ids speciesIDs) (map[string][]worldRow, error) {
 			if model.ContactBit(s.VisitedBy, sp.ID-1) {
 				add(tblVisit, append(slices.Clone(sk), k(s.X, s.Y, s.Z)...), ints(1))
 			}
-			if model.ContactBit(s.ScannedBy, sp.ID-1) {
-				add(tblScan, append(slices.Clone(sk), k(s.X, s.Y, s.Z)...), ints(1))
+			if turn, ok := s.LastScanned(sp.ID); ok {
+				add(tblScan, append(slices.Clone(sk), k(s.X, s.Y, s.Z)...), ints(1, turn))
 			}
 		}
 		for idx, np := range sp.Namplas {
@@ -507,7 +507,7 @@ func buildWorld(rows map[string][]worldRow, ids speciesIDs) (*model.World, error
 		if sp == nil || s == nil {
 			return nil, fmt.Errorf("%s %v names a species or a star that is not in the game", tblScan.name, r.key)
 		}
-		model.SetSpeciesBit(&s.ScannedBy, sp.ID)
+		s.RecordScan(sp.ID, n(r.vals[1]))
 	}
 
 	for _, r := range rows[tblNampla.name] {

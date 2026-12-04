@@ -1112,7 +1112,7 @@ func (p *orderPhase) scan(e orders.Entry) {
 	}
 	for _, s := range p.w.Systems {
 		if s.X == sh.X && s.Y == sh.Y && s.Z == sh.Z {
-			model.SetSpeciesBit(&s.ScannedBy, p.sp.ID)
+			s.RecordScan(p.sp.ID, p.w.Galaxy.TurnNumber+1)
 			break
 		}
 	}

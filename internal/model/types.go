@@ -29,19 +29,20 @@ type Planet struct {
 
 // System is a star system at a fixed set of coordinates.
 type System struct {
-	X, Y, Z    int
-	Type       int // star type code; informational only for the renderer
-	Color      int
-	Size       int
-	HomeSystem bool
-	WormHere   bool
-	WormX      int
-	WormY      int
-	WormZ      int
-	Message    int
-	VisitedBy  [NumContactWords]uint32
-	ScannedBy  [NumContactWords]uint32
-	Planets    []*Planet // ordered by orbit
+	X, Y, Z     int
+	Type        int // star type code; informational only for the renderer
+	Color       int
+	Size        int
+	HomeSystem  bool
+	WormHere    bool
+	WormX       int
+	WormY       int
+	WormZ       int
+	Message     int
+	VisitedBy   [NumContactWords]uint32
+	ScannedBy   [NumContactWords]uint32
+	ScannedTurn [MaxSpecies]int // turn each species (0-based index) last scanned this system; valid when ScannedBy bit is set
+	Planets     []*Planet       // ordered by orbit
 }
 
 // Nampla is a named planet: a species' home world or a colony.
@@ -232,4 +233,20 @@ func ContactBit(bits [NumContactWords]uint32, spIndex int) bool {
 func SetSpeciesBit(bits *[NumContactWords]uint32, speciesNumber int) {
 	idx := speciesNumber - 1
 	bits[idx/32] |= uint32(1) << (uint(idx) % 32)
+}
+
+// RecordScan marks s as scanned by speciesNumber (1-based) on turn.
+func (s *System) RecordScan(speciesNumber, turn int) {
+	SetSpeciesBit(&s.ScannedBy, speciesNumber)
+	s.ScannedTurn[speciesNumber-1] = turn
+}
+
+// LastScanned reports whether speciesNumber (1-based) has scanned s and,
+// when true, the turn on which it last scanned s.
+func (s *System) LastScanned(speciesNumber int) (int, bool) {
+	idx := speciesNumber - 1
+	if !ContactBit(s.ScannedBy, idx) {
+		return 0, false
+	}
+	return s.ScannedTurn[idx], true
 }

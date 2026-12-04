@@ -36,11 +36,11 @@ func testWorld(turn int) *model.World {
 		}
 	}
 	model.SetSpeciesBit(&home1.VisitedBy, 1)
-	model.SetSpeciesBit(&home1.ScannedBy, 1)
+	home1.RecordScan(1, 0)
 	model.SetSpeciesBit(&far.VisitedBy, 1)
-	model.SetSpeciesBit(&far.ScannedBy, 1)
+	far.RecordScan(1, 0)
 	model.SetSpeciesBit(&home2.VisitedBy, 2)
-	model.SetSpeciesBit(&home2.ScannedBy, 2)
+	home2.RecordScan(2, 0)
 
 	sp1 := &model.Species{ID: 1, Name: "One", X: 1, Y: 1, Z: 1, PN: 1, RequiredGas: model.O2, RequiredGasMin: 10, RequiredGasMax: 30,
 		TechLevel: [6]int{10 + turn, 10, 1, 2, 3, 1}, EconUnits: 500}
@@ -313,6 +313,81 @@ print(s.visited, (s.wormhole.x, s.wormhole.y, s.wormhole.z), len(emdar.scans()))
 	}
 	if want := lines(`True (1, 1, 1) 1`); got != want {
 		t.Errorf("species 2 scanned system: got %q, want %q", got, want)
+	}
+}
+
+func TestStaleScan(t *testing.T) {
+	// Planet data in species scope must come from the turn the species last
+	// scanned the system (<= as_of), not from as_of itself.
+	g := script.Game{ID: 1, Name: "demo", Seed: 42, OpenTurn: 4, HasOpenTurn: true, ReleasedTurn: 3, HasReleasedTurn: true}
+	load := func(_ context.Context, turn int) (*model.World, error) {
+		w := testWorld(turn)
+		far := w.Systems[1] // 5 5 5
+		far.Planets[0].MiningDifficulty = 150 + 10*turn
+		far.Planets[0].EconEfficiency = 80 + turn
+		// Reset scan state for far, then record scans on turn 1 and turn 3.
+		far.ScannedBy = [model.NumContactWords]uint32{}
+		far.ScannedTurn = [model.MaxSpecies]int{}
+		switch {
+		case turn >= 3:
+			far.RecordScan(1, 3)
+		case turn >= 1:
+			far.RecordScan(1, 1)
+		}
+		return w, nil
+	}
+	runWith := func(species int, src string) (string, error) {
+		h := script.New(g, load, species)
+		var out bytes.Buffer
+		h.SetOutput(&out)
+		err := h.Run(t.Context(), "test.star", src, nil)
+		return out.String(), err
+	}
+
+	// Turn 0: species 1 has not scanned 5 5 5 yet.
+	if _, err := runWith(1, `emdar.scan(5, 5, 5, as_of = 0)`); err == nil || !strings.Contains(err.Error(), "has not scanned") {
+		t.Errorf("turn 0 unscanned: err = %v", err)
+	}
+
+	// Turn 2: species 1 last scanned 5 5 5 on turn 1, so both emdar.scan and
+	// emdar.scans must return turn 1's planet values (MD 160, EE 81), not turn 2's.
+	got, err := runWith(1, `
+sc = emdar.scan(5, 5, 5, as_of = 2)
+all = [x for x in emdar.scans(as_of = 2) if x.x == 5][0]
+print(sc.scanned_turn, sc.planets[0].mining_difficulty, sc.planets[0].econ_efficiency)
+print(all.scanned_turn, all.planets[0].mining_difficulty, all.planets[0].econ_efficiency)
+`)
+	if err != nil {
+		t.Fatalf("turn 2 species scan failed: %v", err)
+	}
+	if want := lines("1 160 81", "1 160 81"); got != want {
+		t.Errorf("turn 2 species scan: got %q, want %q", got, want)
+	}
+
+	// Turn 3: species 1 re-scanned 5 5 5 on turn 3, so it sees turn 3's values.
+	got, err = runWith(1, `
+sc = emdar.scan(5, 5, 5, as_of = 3)
+print(sc.scanned_turn, sc.planets[0].mining_difficulty, sc.planets[0].econ_efficiency)
+`)
+	if err != nil {
+		t.Fatalf("turn 3 species scan failed: %v", err)
+	}
+	if want := lines("3 180 83"); got != want {
+		t.Errorf("turn 3 species scan: got %q, want %q", got, want)
+	}
+
+	// Gamemaster sees the true as_of turn 2 planet state, plus scanned_turn when species is given.
+	got, err = runWith(0, `
+gm = emdar.scan(5, 5, 5, as_of = 2)
+sp = emdar.scan(5, 5, 5, species = 1, as_of = 2)
+print(gm.scanned_turn, gm.planets[0].mining_difficulty, gm.planets[0].econ_efficiency)
+print(sp.scanned_turn, sp.planets[0].mining_difficulty, sp.planets[0].econ_efficiency)
+`)
+	if err != nil {
+		t.Fatalf("turn 2 gm scan failed: %v", err)
+	}
+	if want := lines("None 170 82", "1 170 82"); got != want {
+		t.Errorf("turn 2 gm scan: got %q, want %q", got, want)
 	}
 }
 

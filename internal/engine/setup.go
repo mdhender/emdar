@@ -730,7 +730,7 @@ func createSpecies(d dice, w *model.World, c *config.SpeciesConfig, radius int) 
 
 	w.Galaxy.NumSpecies++
 	model.SetSpeciesBit(&home.VisitedBy, number)
-	model.SetSpeciesBit(&home.ScannedBy, number)
+	home.RecordScan(number, w.Galaxy.TurnNumber)
 	w.Species = append(w.Species, sp)
 
 	// The first turn's log starts with a scan of the home system.

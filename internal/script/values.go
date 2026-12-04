@@ -284,7 +284,7 @@ func (h *Host) systemValue(w *model.World, s *model.System) starlark.Value {
 // scanValue is a system's planets as a scan shows them, with the life
 // support sp needs on each when sp is not nil, and the named planets on
 // them the scope may see.
-func (h *Host) scanValue(w *model.World, s *model.System, sp *model.Species) starlark.Value {
+func (h *Host) scanValue(w *model.World, s *model.System, sp *model.Species, scannedTurn starlark.Value) starlark.Value {
 	var home *model.Planet
 	if sp != nil {
 		home = sp.HomePlanet()
@@ -333,10 +333,11 @@ func (h *Host) scanValue(w *model.World, s *model.System, sp *model.Species) sta
 		})
 	}
 	return newStruct(starlark.StringDict{
-		"x":       starlark.MakeInt(s.X),
-		"y":       starlark.MakeInt(s.Y),
-		"z":       starlark.MakeInt(s.Z),
-		"star":    starlark.String(engine.StellarType(s)),
-		"planets": starlark.NewList(planets),
+		"x":            starlark.MakeInt(s.X),
+		"y":            starlark.MakeInt(s.Y),
+		"z":            starlark.MakeInt(s.Z),
+		"star":         starlark.String(engine.StellarType(s)),
+		"scanned_turn": scannedTurn,
+		"planets":      starlark.NewList(planets),
 	})
 }

@@ -148,3 +148,72 @@ emdar.scan(int(emdar.args[0]), int(emdar.args[1]), int(emdar.args[2]))
 		t.Errorf("emdar.scan on VISITED-only star: err = %v", err)
 	}
 }
+
+// TestScriptScanUsesLastScannedTurn verifies issue #3 end-to-end:
+// in a species scope, emdar.scan and emdar.scans return planet data from the
+// turn the species last scanned the system, and update when re-scanned.
+func TestScriptScanUsesLastScannedTurn(t *testing.T) {
+	dir := t.TempDir()
+	cfg := filepath.Join("..", "..", "testdata", "behaviour", "species.cfg")
+	cli := func(args ...string) { t.Helper(); runCLI(t, append([]string{"--db-path", dir}, args...)...) }
+	write := func(name, src string) string {
+		t.Helper()
+		path := filepath.Join(dir, name)
+		if err := os.WriteFile(path, []byte(src), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		return path
+	}
+
+	cli("db", "create")
+	cli("game", "create", "--name", "gamma", "--seed", "1001")
+	cli("setup", "all", "--game", "gamma", "--config", cfg, "--release")
+	// Turn 1: build a scout ship at species 1's home planet without scanning.
+	// Home planet's econ_efficiency changes from 0 (turn 0) to > 0 (turn 1).
+	t1Orders := write("sp1_t1.ord", "START PRODUCTION\n\tPRODUCTION PL Optimus\n\tBUILD PB Scout\nEND\n")
+	cli("orders", "submit", "--game", "gamma", "--species", "1", "--file", t1Orders)
+	cli("run", "turn", "--game", "gamma", "--default-orders", "--release")
+
+	checkStale := write("stale.star", `
+sp = emdar.species(1)
+sc = emdar.scan(sp.home.x, sp.home.y, sp.home.z, as_of = 1)
+if sc.scanned_turn != 0:
+    fail("expected scanned_turn 0, got %s" % (sc.scanned_turn,))
+hp = [p for p in sc.planets if p.pn == sp.home.pn][0]
+if hp.econ_efficiency != 0:
+    fail("stale scan leaked turn 1 econ_efficiency: %d" % (hp.econ_efficiency,))
+`)
+	cli("script", "--game", "gamma", "--species", "1", checkStale)
+
+	// GM scope sees turn 1's updated econ_efficiency.
+	checkGM := write("gm.star", `
+sp = emdar.species(1)
+sc = emdar.scan(sp.home.x, sp.home.y, sp.home.z, species = 1, as_of = 1)
+if sc.scanned_turn != 0:
+    fail("expected gm scanned_turn 0, got %s" % (sc.scanned_turn,))
+hp = [p for p in sc.planets if p.pn == sp.home.pn][0]
+if hp.econ_efficiency == 0:
+    fail("expected non-zero econ_efficiency at turn 1 in GM scope")
+`)
+	cli("script", "--game", "gamma", checkGM)
+
+	// Turn 2: run SCAN with the new scout ship and verify the scan refreshes to turn 2,
+	// while as_of = 1 still reflects turn 0.
+	t2Orders := write("sp1_t2.ord", "START PRE-DEPARTURE\n\tSCAN PB Scout\nEND\n")
+	cli("orders", "submit", "--game", "gamma", "--species", "1", "--file", t2Orders)
+	cli("run", "turn", "--game", "gamma", "--default-orders", "--release")
+
+	checkFresh := write("fresh.star", `
+sp = emdar.species(1)
+sc2 = emdar.scan(sp.home.x, sp.home.y, sp.home.z, as_of = 2)
+if sc2.scanned_turn != 2:
+    fail("expected scanned_turn 2 after Scan order, got %s" % (sc2.scanned_turn,))
+hp2 = [p for p in sc2.planets if p.pn == sp.home.pn][0]
+if hp2.econ_efficiency == 0:
+    fail("expected refreshed turn 2 econ_efficiency > 0")
+sc1 = emdar.scan(sp.home.x, sp.home.y, sp.home.z, as_of = 1)
+if sc1.scanned_turn != 0:
+    fail("expected historical as_of = 1 scanned_turn 0, got %s" % (sc1.scanned_turn,))
+`)
+	cli("script", "--game", "gamma", "--species", "1", checkFresh)
+}

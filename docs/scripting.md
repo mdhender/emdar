@@ -428,8 +428,9 @@ Every star system.
 
 ### `emdar.scan(x, y, z, species = None, as_of = None)`
 
-The system at `x y z`: `struct(x, y, z, star, planets)`.
-In a species scope, `species` defaults to the script's species.
+The system at `x y z`: `struct(x, y, z, star, scanned_turn, planets)`.
+In a species scope, `species` defaults to the script's species, `scanned_turn` is the turn (`<= as_of`) when that species last scanned the system, and `planets` come from that turn's snapshot.
+In the gamemaster scope, `planets` come from `as_of`, and `scanned_turn` is the turn the given `species` last scanned the system (or `None` if no species is given or it has not scanned the system).
 
 | Planet field | Value |
 | --- | --- |
@@ -463,10 +464,9 @@ So scripts read and print, and other commands act on what they print: `tools/gro
 ### What `as_of` gives you
 
 `as_of` T is the world after turn T: the state the players' turn T reports describe and their turn T+1 orders are written against.
-It is the world as of that turn, not what a species saw when it last looked.
-The database records which systems each species has scanned, but not when it last scanned them, so a scan shows the planets as they are as of T.
-A mined planet's mining difficulty rises, for example, and a scan as of turn 9 shows the turn 9 value even if the species last visited on turn 3.
-To see the planet as it was on turn 3, ask with `as_of = 3`.
+In the gamemaster scope, every query reflects the true world as of turn T.
+In a species scope, the species' own state reflects turn T, while `emdar.scan` and `emdar.scans` return planet data from the turn (`scanned_turn <= T`) when the species last scanned each system.
+If a mined planet's mining difficulty rises after turn 3 and the species has not re-scanned it since turn 3, a scan as of turn 9 still returns the turn 3 planet data with `scanned_turn == 3`.
 
 ### Why scopes, and why species read released turns only
 
