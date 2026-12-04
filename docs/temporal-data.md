@@ -145,7 +145,7 @@ The schema comment sorts each one into one of four kinds:
 | Fixed          | (no `turn_no`)              | Made in turn 0 and the same at every turn | `world_system`, `world_template_planet`, `world_template_planet_gas` |
 | Dated          | `turn_no`                   | One row per change, read as of a turn | `world_galaxy`, `world_planet`, `world_planet_gas`, `world_species`, `world_species_neutral_gas`, `world_species_poison_gas`, `world_species_tech`, `world_nampla`, `world_nampla_item`, `world_ship`, `world_ship_item` |
 | Dated relation | `turn_no`, with `is_active` | A pair that holds or stops holding from a turn on | `world_species_ally`, `world_species_enemy` |
-| Of one turn    | `turn_no` is not last       | Belongs to its turn alone; not carried forward | `world_species_log`, `world_transaction`, `world_location`, `world_report`, `knowledge_system_scan`, `knowledge_planet_scan`, `knowledge_planet_scan_gas`, `knowledge_wormhole_dest`, `knowledge_system_visit`, `knowledge_species_contact`, `knowledge_alien_colony`, `knowledge_alien_ship`, `knowledge_telescope_notice` |
+| Of one turn    | `turn_no` is not last       | Belongs to its turn alone; not carried forward | `world_species_log`, `world_transaction`, `world_location`, `world_report`, `knowledge_system_scan`, `knowledge_planet_scan`, `knowledge_planet_scan_gas`, `knowledge_wormhole_dest`, `knowledge_system_visit`, `knowledge_species_contact`, `knowledge_alien_colony`, `knowledge_alien_ship`, `knowledge_telescope_notice`, `knowledge_message_received` |
 
 The four `knowledge_*` tables record typed, turn-scoped observations disclosed to a species during a turn: system scans (with their planets and atmospheric gases) and wormhole destination disclosures.
 Each observation is keyed by `(game_id, species_id, x, y, z, turn_no, seq)` so multiple disclosures in the same turn preserve order and capture exact values at the moment of disclosure before later phases mutate the world.
@@ -176,6 +176,13 @@ Unlike scans, these are not "latest wins": a read returns the observations of th
 `world_message` has a `turn_no` but is keyed by message number alone.
 A message is written once, in the turn it was sent, and its number is never reused.
 The messages known at turn T are the ones with `turn_no <= T`.
+Who sent a message to whom is only in its turn's `MessageToSpecies` transaction, so `world_message` alone cannot say what a species received.
+
+`knowledge_message_received` records each message a species received, keyed by `(game_id, species_id, turn_no, seq)` (#23).
+`finish` records it when it delivers the message and prints the log text from the event, so the log and `emdar.messages` cannot disagree.
+It holds the sender (`sender_id`, and `sender_name` as the log gives it) and the text delivered, which is empty when the C engine's message file was missing.
+Like the alien observations, a read returns the messages of the turn asked for only, and a species scope shows `sender_id` only once the species has met the sender.
+Messages a species sent are not recorded as events: they are its own MESSAGE orders.
 
 Outside the world tables, the undated `species` row is the anchor that orders and world rows refer to.
 SQLite cannot point a foreign key at a dated row, which is why the anchor table exists.

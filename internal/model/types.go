@@ -332,6 +332,19 @@ type TelescopeNotice struct {
 	X, Y, Z   int
 }
 
+// MessageReceived records a message a species received from another, as
+// finish delivered it to its log.
+type MessageReceived struct {
+	SpeciesID  int // 1-based number of the recipient
+	Turn       int // turn_no when it was delivered
+	Seq        int // per-turn sequence number
+	SenderID   int // the sender's species number; species scopes show it only once met
+	SenderName string
+	// Text is the message as delivered, or "" when the C engine's message
+	// file was missing.
+	Text string
+}
+
 // World is the complete game state assembled in memory for rendering.
 type World struct {
 	Galaxy    Galaxy
@@ -361,6 +374,8 @@ type World struct {
 	// TelescopeNotices are the telescope detection notices recorded
 	// during the current turn.
 	TelescopeNotices []TelescopeNotice
+	// MessagesReceived are the messages delivered during the current turn.
+	MessagesReceived []MessageReceived
 	// Messages holds the text of the messages species have sent, keyed by
 	// the message number their MessageToSpecies transaction carries (fhc's
 	// m<number>.msg files, which it never deletes). A new message must not
@@ -479,6 +494,14 @@ func (w *World) RecordShipSeen(sh AlienShipSeen) AlienShipSeen {
 func (w *World) RecordTelescopeNotice(n TelescopeNotice) {
 	n.Seq = len(w.TelescopeNotices)
 	w.TelescopeNotices = append(w.TelescopeNotices, n)
+}
+
+// RecordMessageReceived appends a received message, numbering it, and
+// returns it as recorded.
+func (w *World) RecordMessageReceived(m MessageReceived) MessageReceived {
+	m.Seq = len(w.MessagesReceived)
+	w.MessagesReceived = append(w.MessagesReceived, m)
+	return m
 }
 
 // SetSpeciesBit sets the bit for a 1-based species number in a bitfield.

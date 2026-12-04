@@ -514,6 +514,18 @@ The notices the species was given during turn `as_of` that one of its ships dete
 A notice does not say whose telescope it was.
 `species` works as in `emdar.sightings`.
 
+### `emdar.messages(species = None, as_of = None)`
+
+The messages the species received during turn `as_of`, in the order its log shows them: a list of `struct(sender, sender_name, text)`.
+
+| Field | Value |
+| --- | --- |
+| `sender`, `sender_name` | the sending species' number and name; in a species scope, `sender` is `None` until the species has met the sender (as of `as_of`) |
+| `text` | the message as delivered, or `""` when its text was lost (the C engine skipped a missing message file) |
+
+Messages the species sent are its own MESSAGE orders and are not listed.
+`species` works as in `emdar.sightings`.
+
 ## Explanation
 
 ### Why scripts instead of reports and SQL
@@ -551,9 +563,9 @@ The view (`model.World.SpeciesView`) is a copy holding what the species' turn re
 - its own colonies and ships; a ship that jumped in combat or was forced to jump has no known location;
 - the current planet of its home planet and of each populated colony, whose efficiency and mining difficulty its report prints;
 - the star list, with each system's coordinates and star only;
-- its own event log, which is also where messages it received appear.
+- its own event log, which also shows the messages it received.
 
-Everything else a species knows comes from its knowledge events: scans, wormholes, visits, contacts, sightings and telescope results.
+Everything else a species knows comes from its knowledge events: scans, wormholes, visits, contacts, sightings, telescope results and received messages.
 The names of species it has met come with its contact events.
 
 ### Why Starlark

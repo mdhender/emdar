@@ -663,6 +663,23 @@ CREATE TABLE knowledge_telescope_notice (
   FOREIGN KEY (game_id, species_id) REFERENCES species(game_id, id)
 ) WITHOUT ROWID;
 
+-- Of one turn: a species received a message from sender_id, delivered in
+-- finish as its log shows it: sender_name is the sender's species name and
+-- text the message, empty when the C engine's message file was missing.
+CREATE TABLE knowledge_message_received (
+  game_id     INTEGER NOT NULL,
+  species_id  INTEGER NOT NULL,
+  turn_no     INTEGER NOT NULL,
+  seq         INTEGER NOT NULL,
+  sender_id   INTEGER NOT NULL,
+  sender_name TEXT NOT NULL,
+  text        TEXT NOT NULL,
+  PRIMARY KEY (game_id, species_id, turn_no, seq),
+  FOREIGN KEY (game_id, turn_no) REFERENCES turn(game_id, turn_no) ON DELETE CASCADE,
+  FOREIGN KEY (game_id, species_id) REFERENCES species(game_id, id),
+  FOREIGN KEY (game_id, sender_id) REFERENCES species(game_id, id)
+) WITHOUT ROWID;
+
 -- Gamemaster corrections are kept apart from the world tables so that
 -- discarding a candidate does not remove them; every run of their turn
 -- applies them to the world before the first phase.

@@ -552,18 +552,22 @@ func (f *finishPhase) logSiegeDetections() {
 	}
 }
 
-// deliverMessages logs the messages other species sent this one.
+// deliverMessages records the messages other species sent this one and
+// logs them from the records, so the log and the events cannot disagree.
 func (f *finishPhase) deliverMessages() {
 	for _, t := range f.tr {
 		if t.Type != model.MessageToSpecies || t.Number2 != f.sp.ID {
 			continue
 		}
+		// The C engine skips a message whose file is missing: its text is
+		// then empty.
+		m := f.w.RecordMessageReceived(model.MessageReceived{
+			SpeciesID: f.sp.ID, Turn: f.w.Galaxy.TurnNumber,
+			SenderID: t.Number1, SenderName: t.Name1, Text: f.w.Messages[t.Value],
+		})
 		f.event()
-		f.str("\n  You received the following message from SP " + t.Name1 + ":\n\n")
-		// The C engine skips a message whose file is missing.
-		if text, ok := f.w.Messages[t.Value]; ok {
-			f.direct(text)
-		}
+		f.str("\n  You received the following message from SP " + m.SenderName + ":\n\n")
+		f.direct(m.Text)
 		f.str("\n  *** End of Message ***\n\n")
 	}
 }

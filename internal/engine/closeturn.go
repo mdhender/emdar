@@ -5,7 +5,7 @@ import "github.com/mdhender/emdar/internal/model"
 // CloseTurn prepares a world in memory for its next turn (fh#78): it empties
 // every species' event log, the interspecies transactions, and the knowledge
 // events (scans, wormhole disclosures, first visits and contacts, alien
-// sightings, telescope observations and notices), which all belong to the
+// sightings, telescope observations and notices, received messages), which all belong to the
 // turn that has just been reported. The C engine left this to the
 // gamemaster's cleanup script (bash/fhclean), which deleted the logs and
 // interspecies.dat.
@@ -27,4 +27,5 @@ func CloseTurn(w *model.World) {
 	w.AlienColoniesSeen = nil
 	w.AlienShipsSeen = nil
 	w.TelescopeNotices = nil
+	w.MessagesReceived = nil
 }

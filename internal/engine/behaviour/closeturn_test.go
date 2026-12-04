@@ -80,7 +80,8 @@ func TestCloseTurnEmptiesLogsAndTransactions(t *testing.T) {
 	if n := len(after.Transactions); n != 0 {
 		t.Errorf("%d transactions after the step", n)
 	}
-	if n := len(after.SystemScans) + len(after.WormholeDests) + len(after.SystemVisits); n != 0 {
+	if n := len(after.SystemScans) + len(after.WormholeDests) + len(after.SystemVisits) + len(after.SpeciesContacts) +
+		len(after.AlienColoniesSeen) + len(after.AlienShipsSeen) + len(after.TelescopeNotices) + len(after.MessagesReceived); n != 0 {
 		t.Errorf("%d knowledge events after the step", n)
 	}
 	for _, sp := range after.Species {

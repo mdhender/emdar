@@ -111,6 +111,7 @@ type memKnowledge struct {
 	colonies  []model.AlienColonySeen
 	ships     []model.AlienShipSeen
 	notices   []model.TelescopeNotice
+	messages  []model.MessageReceived
 }
 
 func (k *memKnowledge) AlienObservations(_ context.Context, speciesNo, turn int, src model.ObservationSource) ([]model.AlienColonySeen, []model.AlienShipSeen, error) {
@@ -134,6 +135,16 @@ func (k *memKnowledge) TelescopeNotices(_ context.Context, speciesNo, turn int) 
 	for _, n := range k.notices {
 		if n.SpeciesID == speciesNo && n.Turn == turn {
 			out = append(out, n)
+		}
+	}
+	return out, nil
+}
+
+func (k *memKnowledge) MessagesReceived(_ context.Context, speciesNo, turn int) ([]model.MessageReceived, error) {
+	var out []model.MessageReceived
+	for _, m := range k.messages {
+		if m.SpeciesID == speciesNo && m.Turn == turn {
+			out = append(out, m)
 		}
 	}
 	return out, nil
@@ -1035,6 +1046,56 @@ print([(n.ship, n.x, n.y, n.z) for n in emdar.telescope_notices()], emdar.telesc
 	}
 	if _, err := runWith(1, kp, `emdar.sightings(2)`); err == nil || !strings.Contains(err.Error(), "not visible to species 1") {
 		t.Errorf("species 1 reading species 2 sightings: err = %v", err)
+	}
+}
+
+func TestMessages(t *testing.T) {
+	// Received messages come from the message events of the turn read. The
+	// sender's species number shows in a species scope only once the
+	// species has met it.
+	kp := &memKnowledge{messages: []model.MessageReceived{
+		{SpeciesID: 1, Turn: 2, Seq: 0, SenderID: 2, SenderName: "Two", Text: "Hello,\n  world.\n"},
+		{SpeciesID: 1, Turn: 2, Seq: 1, SenderID: 2, SenderName: "Two"},
+		{SpeciesID: 1, Turn: 1, Seq: 0, SenderID: 2, SenderName: "Two", Text: "Earlier\n"},
+		{SpeciesID: 2, Turn: 2, Seq: 0, SenderID: 1, SenderName: "One", Text: "Not yours\n"},
+	}}
+	runWith := func(species int, kp *memKnowledge, src string) (string, error) {
+		h := newHost(game, func(_ context.Context, turn int) (*model.World, error) { return testWorld(turn), nil }, species, kp)
+		var out bytes.Buffer
+		h.SetOutput(&out)
+		err := h.Run(t.Context(), "test.star", src, nil)
+		return out.String(), err
+	}
+
+	src := `
+print([(m.sender, m.sender_name, m.text) for m in emdar.messages()])
+print([m.text for m in emdar.messages(as_of = 1)])
+`
+	unmet := lines(
+		`[(None, "Two", "Hello,\n  world.\n"), (None, "Two", "")]`,
+		`["Earlier\n"]`,
+	)
+	if got, err := runWith(1, kp, src); err != nil || got != unmet {
+		t.Errorf("species 1, species 2 not met: err %v\ngot\n%s\nwant\n%s", err, got, unmet)
+	}
+
+	metKP := *kp
+	metKP.contacts = []model.SpeciesContact{{SpeciesID: 1, ContactID: 2, Turn: 2, Source: model.ContactSector}}
+	met := strings.ReplaceAll(unmet, "(None, ", "(2, ")
+	if got, err := runWith(1, &metKP, src); err != nil || got != met {
+		t.Errorf("species 1, species 2 met: err %v\ngot\n%s\nwant\n%s", err, got, met)
+	}
+
+	gm := strings.ReplaceAll(src, "()", "(1)")
+	gm = strings.ReplaceAll(gm, "(as_of = 1)", "(1, as_of = 1)")
+	if got, err := runWith(0, kp, gm); err != nil || got != met {
+		t.Errorf("gm for species 1: err %v\ngot\n%s\nwant\n%s", err, got, met)
+	}
+	if _, err := runWith(0, kp, `emdar.messages()`); err == nil || !strings.Contains(err.Error(), "species is required in the gamemaster scope") {
+		t.Errorf("gm emdar.messages() without species: err = %v", err)
+	}
+	if _, err := runWith(1, kp, `emdar.messages(2)`); err == nil || !strings.Contains(err.Error(), "not visible to species 1") {
+		t.Errorf("species 1 reading species 2 messages: err = %v", err)
 	}
 }
 

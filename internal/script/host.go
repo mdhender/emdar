@@ -53,7 +53,8 @@ type Game struct {
 type Loader func(ctx context.Context, turn int) (*model.World, error)
 
 // KnowledgeProvider supplies species-scoped knowledge events (scans,
-// wormholes, visits, contacts, alien observations and telescope notices) as
+// wormholes, visits, contacts, alien observations, telescope notices and
+// received messages) as
 // of a turn without exposing other species' or omniscient world state.
 type KnowledgeProvider interface {
 	LatestSystemScan(ctx context.Context, speciesNo, x, y, z, turn int) (model.SystemScan, bool, error)
@@ -63,6 +64,7 @@ type KnowledgeProvider interface {
 	SpeciesContacts(ctx context.Context, speciesNo, turn int) ([]model.SpeciesContact, error)
 	AlienObservations(ctx context.Context, speciesNo, turn int, src model.ObservationSource) ([]model.AlienColonySeen, []model.AlienShipSeen, error)
 	TelescopeNotices(ctx context.Context, speciesNo, turn int) ([]model.TelescopeNotice, error)
+	MessagesReceived(ctx context.Context, speciesNo, turn int) ([]model.MessageReceived, error)
 }
 
 // SpeciesReader is everything a species scope may read (#22): the species'
@@ -144,6 +146,7 @@ func (h *Host) Run(ctx context.Context, filename string, src any, args []string)
 		"sightings":         starlark.NewBuiltin("emdar.sightings", h.sightings),
 		"telescope":         starlark.NewBuiltin("emdar.telescope", h.telescope),
 		"telescope_notices": starlark.NewBuiltin("emdar.telescope_notices", h.telescopeNotices),
+		"messages":          starlark.NewBuiltin("emdar.messages", h.messages),
 	}
 	predeclared := starlark.StringDict{
 		"emdar": &starlarkstruct.Module{Name: "emdar", Members: members},
@@ -647,19 +650,63 @@ func (h *Host) alienObservations(fn *starlark.Builtin, args starlark.Tuple, kwar
 	if err != nil {
 		return nil, fmt.Errorf("%s: load observations of turn %d: %w", fn.Name(), turn, err)
 	}
-	met := func(int) bool { return true }
-	if h.species != 0 {
-		contacts, err := kp.SpeciesContacts(h.ctx, sp, turn)
-		if err != nil {
-			return nil, fmt.Errorf("%s: load contacts for turn %d: %w", fn.Name(), turn, err)
-		}
-		known := map[int]bool{}
-		for _, c := range contacts {
-			known[c.ContactID] = true
-		}
-		met = func(n int) bool { return known[n] }
+	met, err := h.metBy(fn, kp, sp, turn)
+	if err != nil {
+		return nil, err
 	}
 	return observationsValue(cols, ships, met), nil
+}
+
+// metBy returns whether the scope may see a species' number in what sp
+// learned in turn: always for the gamemaster, and in a species scope only
+// once sp has met that species as of turn.
+func (h *Host) metBy(fn *starlark.Builtin, kp KnowledgeProvider, sp, turn int) (func(int) bool, error) {
+	if h.species == 0 {
+		return func(int) bool { return true }, nil
+	}
+	contacts, err := kp.SpeciesContacts(h.ctx, sp, turn)
+	if err != nil {
+		return nil, fmt.Errorf("%s: load contacts for turn %d: %w", fn.Name(), turn, err)
+	}
+	known := map[int]bool{}
+	for _, c := range contacts {
+		known[c.ContactID] = true
+	}
+	return func(n int) bool { return known[n] }, nil
+}
+
+// messages returns the messages a species received in a turn. The sender's
+// species number shows in a species scope only once the species has met it.
+func (h *Host) messages(_ *starlark.Thread, fn *starlark.Builtin, args starlark.Tuple, kwargs []starlark.Tuple) (starlark.Value, error) {
+	sp, turn, err := h.observer(fn, args, kwargs)
+	if err != nil {
+		return nil, err
+	}
+	kp, err := h.knowledgeFor(fn.Name())
+	if err != nil {
+		return nil, err
+	}
+	msgs, err := kp.MessagesReceived(h.ctx, sp, turn)
+	if err != nil {
+		return nil, fmt.Errorf("%s: load messages of turn %d: %w", fn.Name(), turn, err)
+	}
+	met, err := h.metBy(fn, kp, sp, turn)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]starlark.Value, len(msgs))
+	for i, m := range msgs {
+		sender := starlark.Value(starlark.None)
+		if met(m.SenderID) {
+			sender = starlark.MakeInt(m.SenderID)
+		}
+		out[i] = newStruct(starlark.StringDict{
+			"sender":      sender,
+			"sender_name": starlark.String(m.SenderName),
+			"text":        starlark.String(m.Text),
+		})
+	}
+	return starlark.NewList(out), nil
 }
 
 // telescopeNotices returns the telescope detection notices a species was
