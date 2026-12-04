@@ -52,6 +52,8 @@ tools/                # shared assets (e.g. noorders.txt) and reusable scripts
   - Soft deletion via `is_active = 0`; hard deletion is a separate step (`RemoveGame`).
   - Generated IDs use `INTEGER PRIMARY KEY AUTOINCREMENT` so IDs are never reused.
   - Released turns are immutable (`db.ErrTurnReleased`); discarding an open turn deletes only that turn's rows (`db.DiscardTurn`).
+  - Never write gamemaster corrections into the open turn's world rows: running the turn discards them.
+    Store them in `turn_correction` (`emdar correct`), which every run of the turn applies before its first phase.
 
 ## Workflow and tooling
 

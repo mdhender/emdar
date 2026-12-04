@@ -47,6 +47,7 @@ Every flag can also be set via an environment variable with the `EMDAR_` prefix 
 - `emdar orders <submit|submit-dir|generate|list>`: submit, generate, or list orders for a turn.
 - `emdar run <turn|locations|combat|pre-departure|jump|production|post-arrival|strike-locations|strike|finish>`: run a full turn or an individual engine phase against the open turn.
 - `emdar turn <release|discard|list>`: release the open turn (making it immutable and opening the next turn) or discard an unreleased candidate.
+- `emdar correct <species|list|withdraw>`: store gamemaster corrections to a species (tech levels, economic units, home base, government type) that every run of the open turn applies before its first phase.
 - `emdar report <show|write>`: read stored turn reports or export them to disk.
 - `emdar view <list|scan|stats|show>`: read-only gamemaster views as of any turn (`--turn T`).
 - `emdar version`: print the version from `version.go`.

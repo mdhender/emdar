@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"github.com/mdhender/emdar"
 	"github.com/mdhender/emdar/internal/db"
@@ -125,6 +126,24 @@ func runFullTurn(ctx context.Context, d *db.DB, g *db.Game, turnNo int, ordersDi
 	if err != nil {
 		return fmt.Errorf("load world: %w", err)
 	}
+
+	// Apply the gamemaster's corrections before anything reads the world, so
+	// default orders and every phase see them. The discard above left them in
+	// turn_correction, so each rerun applies them again.
+	corrections, err := d.Corrections(ctx, g.ID, turnNo, true)
+	if err != nil {
+		return err
+	}
+	var corrected []string
+	if len(corrections) > 0 {
+		if corrected, err = applyCorrections(w, corrections); err != nil {
+			return err
+		}
+		if err := eng.IngestWorld(ctx, w); err != nil {
+			return fmt.Errorf("save corrections: %w", err)
+		}
+	}
+
 	ords, err := loadTurnOrders(ctx, d, g.ID, turnNo, ordersDir, w, useDefaults)
 	if err != nil {
 		return err
@@ -136,6 +155,15 @@ func runFullTurn(ctx context.Context, d *db.DB, g *db.Game, turnNo int, ordersDi
 	}
 
 	seq := 0
+	if len(corrections) > 0 {
+		seq++
+		out := []byte(strings.Join(corrected, "\n") + "\n")
+		if err := d.RecordTurnRunStep(ctx, g.ID, turnNo, runNo, seq, "corrections", out, ""); err != nil {
+			_ = d.FinishTurnRun(ctx, g.ID, turnNo, runNo, true)
+			return err
+		}
+		fmt.Printf("emdar: game %d (%s) turn %d: applied %d corrections\n", g.ID, g.Name, turnNo, len(corrections))
+	}
 	for _, phase := range engine.PhaseNames() {
 		seq++
 		if err := eng.RunPhase(ctx, phase, ords); err != nil {

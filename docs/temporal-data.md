@@ -106,7 +106,8 @@ There is no transaction-time axis on the world rows, for the following reasons:
   Valid time and "what we believed" cannot diverge for released turns.
 - The open turn's rows are working data that nobody has been shown as fact, so replacing them needs no history.
 - When something did happen to a turn, the record is kept in other tables: `turn.released_at`/`released_by`, and `turn_run`, `turn_run_step` and `turn_run_orders` (with `is_active = 0` on a discarded run).
-- A correction to the game state is a row in the open turn, never an edit to a released one.
+- A correction to the game state is a `turn_correction` row for the open turn, never an edit to a released one.
+  Every run of the open turn applies the turn's active corrections before its first phase, so they become part of the candidate and, once the turn is released, part of its history (see [Gamemaster corrections](#gamemaster-corrections)).
 
 ### The as-of query
 
@@ -186,6 +187,27 @@ The open turn's world rows are working data: what setup builds during turn 0, an
 - **Releasing** sets `turn.released_at` and `released_by`.
   From then on nothing writes to that turn's rows.
   This is a rule for the server code: the schema has no trigger for it.
+
+Because a run of the open turn starts by discarding the previous candidate, anything written straight into the open turn's world rows is lost when the turn runs.
+That is why gamemaster corrections are not world rows.
+
+### Gamemaster corrections
+
+A gamemaster's change to the game state is stored in `turn_correction`, apart from the world tables (#2).
+A row sets one field of one species for one turn, with the fields `engine.UpdateSpecies` takes: the tech levels `mi ma ml gv ls bi`, banked economic units `eu`, the home planet's original economic base `hp`, and `govt-type`.
+
+- **Adding** (`emdar correct species`) is allowed only for the open turn, and not for turn 0, which no run applies corrections to.
+  Each new field is checked by applying it, after the turn's corrections already stored, to the world as released; one the engine refuses is not stored.
+- **Applying.** `runFullTurn` discards the candidate, loads the world as of the open turn, applies the turn's active corrections in `id` order, and saves the world before it reads orders or runs a phase.
+  Default orders and every phase therefore see the corrected state.
+  The run records what changed as a `corrections` step in `turn_run_step`.
+  A discard does not touch `turn_correction`, so every rerun applies the same corrections again.
+- **Withdrawing** (`emdar correct withdraw`) sets `is_active = 0`; the row stays as a record.
+  A candidate already run keeps the correction until the turn runs again.
+- **Releasing** the turn freezes its corrections: they can no longer be added to or withdrawn, and they are the record of what the gamemaster changed and when.
+  The corrected values are in the released world rows like any other change of that turn.
+
+Running single phases (`emdar run <phase>`) works on the existing candidate and does not apply corrections; run the whole turn to apply them.
 
 ### Rules this builds on
 

@@ -32,6 +32,7 @@ func main() {
 			newOrdersCmd(rootFlags, dbPath),
 			newRunCmd(rootFlags, dbPath),
 			newTurnCmd(rootFlags, dbPath),
+			newCorrectCmd(rootFlags, dbPath),
 			newReportCmd(rootFlags, dbPath),
 			newViewCmd(rootFlags, dbPath),
 			newVersionCmd(rootFlags),

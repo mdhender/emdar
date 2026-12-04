@@ -13,6 +13,7 @@ var schema = sqlitemigration.Schema{
 	AppID: ApplicationID,
 	Migrations: []string{
 		schemaV1,
+		schemaV2,
 	},
 }
 
@@ -494,4 +495,28 @@ CREATE TABLE world_report (
   FOREIGN KEY (game_id, turn_no) REFERENCES turn(game_id, turn_no) ON DELETE CASCADE,
   FOREIGN KEY (game_id, species_id) REFERENCES species(game_id, id)
 ) WITHOUT ROWID;
+`
+
+// schemaV2 adds gamemaster corrections. A correction is kept apart from the
+// world tables so that discarding a candidate does not remove it; every run
+// of its turn applies it to the world before the first phase.
+const schemaV2 = `
+-- A gamemaster's correction to a species for a turn: one field set to one
+-- value, as engine.UpdateSpecies takes them (mi ma ml gv ls bi eu hp
+-- govt-type). A run of the turn applies the turn's active corrections in id
+-- order before its first phase. is_active = 0 is a withdrawn correction; a
+-- correction of a released turn is never changed.
+CREATE TABLE turn_correction (
+  id         INTEGER PRIMARY KEY AUTOINCREMENT,
+  game_id    INTEGER NOT NULL,
+  turn_no    INTEGER NOT NULL,
+  species_id INTEGER NOT NULL,
+  field      TEXT NOT NULL,
+  value      TEXT NOT NULL,
+  is_active  INTEGER NOT NULL,
+  created_at TEXT NOT NULL,
+  FOREIGN KEY (game_id, turn_no) REFERENCES turn(game_id, turn_no) ON DELETE CASCADE,
+  FOREIGN KEY (game_id, species_id) REFERENCES species(game_id, id)
+);
+CREATE INDEX idx_turn_correction_turn ON turn_correction(game_id, turn_no);
 `
