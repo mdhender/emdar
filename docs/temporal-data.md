@@ -177,6 +177,8 @@ Turn 0 is setup: its rows are the full initial world, and every later turn write
 
 A game has at most one open turn (`idx_turn_open`, a unique index on `turn(game_id) WHERE released_at IS NULL`).
 The open turn's world rows are working data: what setup builds during turn 0, and later the candidate of a turn run.
+`emdar setup all` builds turn 0 in a private in-memory database with the same engine steps as `setup galaxy`, `templates` and `species`, and `DB.SaveSetup` then writes the species anchors, the fixed tables and turn 0's rows in one transaction (#1).
+A setup that fails leaves the game as `game create` made it, and one that succeeds replaces any earlier setup of the open turn 0, removing species anchors it no longer has.
 
 - **Discarding a candidate** deletes the open turn's rows from every world table that has a `turn_no`: `DELETE FROM <table> WHERE game_id = ? AND turn_no = ?`.
   Nothing else changes, because no earlier row was touched when the candidate was written.

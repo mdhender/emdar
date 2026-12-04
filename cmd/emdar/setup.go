@@ -7,6 +7,7 @@ import (
 	"github.com/mdhender/emdar/internal/config"
 	"github.com/mdhender/emdar/internal/db"
 	"github.com/mdhender/emdar/internal/engine"
+	"github.com/mdhender/emdar/internal/model"
 	"github.com/peterbourgon/ff/v4"
 )
 
@@ -159,29 +160,20 @@ func newSetupCmd(parent *ff.FlagSet, dbPath *string) *ff.Command {
 			if slots == 0 {
 				slots = len(cfgs)
 			}
-			ws := d.WorldStore(g.ID, 0)
-			eng := engine.New(ws, gameIDString(g)).WithSeed(seed)
-			w, err := eng.CreateGalaxy(ctx, engine.GalaxyOptions{
+			// Build turn 0 where a failure cannot touch the game, then save
+			// it in one transaction (#1).
+			staged, err := stageSetup(ctx, gameIDString(g), seed, engine.GalaxyOptions{
 				Species: slots,
 				Radius:  *allGalRadius,
 				Stars:   *allStars,
-			})
+			}, cfgs, *allSpRadius)
 			if err != nil {
 				return err
 			}
-			if err := eng.CreateHomeSystemTemplates(ctx); err != nil {
+			if err := d.SaveSetup(ctx, g.ID, staged); err != nil {
 				return err
 			}
-			for i := range cfgs {
-				if _, err := d.EnsureSpecies(ctx, g.ID, i+1); err != nil {
-					return err
-				}
-			}
-			created, err := eng.CreateSpecies(ctx, cfgs, *allSpRadius)
-			if err != nil {
-				return err
-			}
-			w, err = eng.LoadWorld(ctx)
+			w, err := engine.New(d.WorldStore(g.ID, 0), gameIDString(g)).WithSeed(seed).LoadWorld(ctx)
 			if err != nil {
 				return err
 			}
@@ -196,11 +188,11 @@ func newSetupCmd(parent *ff.FlagSet, dbPath *string) *ff.Command {
 					return err
 				}
 				fmt.Printf("emdar: game %d (%s): setup complete (%d stars, %d species) and released turn 0 (turn 1 open)\n",
-					g.ID, g.Name, len(w.Systems), len(created))
+					g.ID, g.Name, len(w.Systems), len(w.Species))
 				return nil
 			}
 			fmt.Printf("emdar: game %d (%s): setup complete (%d stars, %d species) on open turn 0\n",
-				g.ID, g.Name, len(w.Systems), len(created))
+				g.ID, g.Name, len(w.Systems), len(w.Species))
 			return nil
 		},
 	}
@@ -235,4 +227,38 @@ func setupSpecies(ctx context.Context, d *db.DB, g *db.Game, cfgPath string, rad
 		return nil, err
 	}
 	return cfgs, nil
+}
+
+// stageSetup runs the whole of turn 0's setup (galaxy, home system templates
+// and species) in a private in-memory database and returns the resulting
+// world. It runs the same engine steps, through the same store, as the
+// setup galaxy, templates and species commands, so it makes the same world
+// they would, but nothing reaches the game's database unless every step
+// succeeds.
+func stageSetup(ctx context.Context, gameID string, seed uint64, o engine.GalaxyOptions, cfgs []*config.SpeciesConfig, radius int) (*model.World, error) {
+	m, err := db.OpenMemory("")
+	if err != nil {
+		return nil, err
+	}
+	defer m.Close()
+	g, err := m.CreateGame(ctx, "setup", "", seed)
+	if err != nil {
+		return nil, err
+	}
+	for i := range cfgs {
+		if _, err := m.EnsureSpecies(ctx, g.ID, i+1); err != nil {
+			return nil, err
+		}
+	}
+	eng := engine.New(m.WorldStore(g.ID, 0), gameID).WithSeed(seed)
+	if _, err := eng.CreateGalaxy(ctx, o); err != nil {
+		return nil, err
+	}
+	if err := eng.CreateHomeSystemTemplates(ctx); err != nil {
+		return nil, err
+	}
+	if _, err := eng.CreateSpecies(ctx, cfgs, radius); err != nil {
+		return nil, err
+	}
+	return eng.LoadWorld(ctx)
 }

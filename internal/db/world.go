@@ -636,10 +636,15 @@ func deleteTurnRows(conn *sqlite.Conn, game int64, turn int) error {
 	return nil
 }
 
-// saveWorld makes w the state of a game as of its open turn.
+// saveWorld makes w the state of a game as of its open turn, in a
+// transaction of its own.
 func saveWorld(conn *sqlite.Conn, game int64, turn int, w *model.World) (err error) {
 	defer sqlitex.Transaction(conn)(&err)
+	return writeWorld(conn, game, turn, w)
+}
 
+// writeWorld is saveWorld for a caller that holds the transaction.
+func writeWorld(conn *sqlite.Conn, game int64, turn int, w *model.World) (err error) {
 	released, err := turnReleased(conn, game, turn)
 	if err != nil {
 		return err

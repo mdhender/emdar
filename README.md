@@ -44,6 +44,7 @@ Every flag can also be set via an environment variable with the `EMDAR_` prefix 
 - `emdar db <create|info>`: initialize or inspect `emdar.db`.
 - `emdar game <create|list|show|delete>`: manage games in the database.
 - `emdar setup <galaxy|templates|species|all>`: configure a game on turn 0.
+  `setup all` builds the whole of turn 0 before saving any of it, so a failure (such as an invalid species config) leaves the game unchanged and a retry replaces an earlier setup completely.
 - `emdar orders <submit|submit-dir|generate|list>`: submit, generate, or list orders for a turn.
 - `emdar run <turn|locations|combat|pre-departure|jump|production|post-arrival|strike-locations|strike|finish>`: run a full turn or an individual engine phase against the open turn.
 - `emdar turn <release|discard|list>`: release the open turn (making it immutable and opening the next turn) or discard an unreleased candidate.
