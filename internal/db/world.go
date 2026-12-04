@@ -64,13 +64,11 @@ var (
 	tblPoisonGas  = &worldTable{name: "world_species_poison_gas", sparse: true, key: []string{"species_id", "slot"}, cols: []string{"gas"}}
 	tblTech       = &worldTable{name: "world_species_tech", sparse: true, key: []string{"species_id", "tech"},
 		cols: []string{"level", "init_level", "knowledge", "eps"}}
-	tblVisit    = &worldTable{name: "world_system_visit", sparse: true, key: []string{"species_id", "x", "y", "z"}, cols: []string{"is_active"}}
-	tblScan     = &worldTable{name: "world_system_scan", sparse: true, key: []string{"species_id", "x", "y", "z"}, cols: []string{"is_active", "scanned_turn"}}
-	tblWormhole = &worldTable{name: "world_system_wormhole", sparse: true, key: []string{"species_id", "x", "y", "z"}, cols: []string{"is_active"}}
-	tblContact  = &worldTable{name: "world_species_contact", sparse: true, key: []string{"species_id", "contact_id"}, cols: []string{"is_active"}}
-	tblAlly     = &worldTable{name: "world_species_ally", sparse: true, key: []string{"species_id", "ally_id"}, cols: []string{"is_active"}}
-	tblEnemy    = &worldTable{name: "world_species_enemy", sparse: true, key: []string{"species_id", "enemy_id"}, cols: []string{"is_active"}}
-	tblNampla   = &worldTable{name: "world_nampla", key: []string{"species_id", "idx"},
+	tblVisit   = &worldTable{name: "world_system_visit", sparse: true, key: []string{"species_id", "x", "y", "z"}, cols: []string{"is_active"}}
+	tblContact = &worldTable{name: "world_species_contact", sparse: true, key: []string{"species_id", "contact_id"}, cols: []string{"is_active"}}
+	tblAlly    = &worldTable{name: "world_species_ally", sparse: true, key: []string{"species_id", "ally_id"}, cols: []string{"is_active"}}
+	tblEnemy   = &worldTable{name: "world_species_enemy", sparse: true, key: []string{"species_id", "enemy_id"}, cols: []string{"is_active"}}
+	tblNampla  = &worldTable{name: "world_nampla", key: []string{"species_id", "idx"},
 		cols: []string{"name", "x", "y", "z", "pn", "status", "hiding", "hidden", "siege_eff", "shipyards",
 			"ius_needed", "aus_needed", "auto_ius", "auto_aus", "ius_to_install", "aus_to_install",
 			"mi_base", "ma_base", "pop_units", "use_on_ambush", "message", "special"}}
@@ -89,7 +87,7 @@ var worldFixedTables = []*worldTable{tblSystem, tblTemplatePlanet, tblTemplateGa
 // worldDatedTables are the world tables read as of a turn.
 var worldDatedTables = []*worldTable{
 	tblGalaxy, tblPlanet, tblPlanetGas, tblSpecies, tblNeutralGas, tblPoisonGas, tblTech,
-	tblVisit, tblScan, tblWormhole, tblContact, tblAlly, tblEnemy, tblNampla, tblNamplaItem, tblShip, tblShipItem,
+	tblVisit, tblContact, tblAlly, tblEnemy, tblNampla, tblNamplaItem, tblShip, tblShipItem,
 }
 
 // worldTurnTables names every world table whose rows belong to a turn.
@@ -356,12 +354,6 @@ func worldRows(w *model.World, ids speciesIDs) (map[string][]worldRow, error) {
 			if model.ContactBit(s.VisitedBy, sp.ID-1) {
 				add(tblVisit, append(slices.Clone(sk), k(s.X, s.Y, s.Z)...), ints(1))
 			}
-			if turn, ok := s.LastScanned(sp.ID); ok {
-				add(tblScan, append(slices.Clone(sk), k(s.X, s.Y, s.Z)...), ints(1, turn))
-			}
-			if model.ContactBit(s.WormholeUsedBy, sp.ID-1) {
-				add(tblWormhole, append(slices.Clone(sk), k(s.X, s.Y, s.Z)...), ints(1))
-			}
 		}
 		for idx, np := range sp.Namplas {
 			nk := append(slices.Clone(sk), int64(idx))
@@ -508,20 +500,6 @@ func buildWorld(rows map[string][]worldRow, ids speciesIDs) (*model.World, error
 			return nil, fmt.Errorf("%s %v names a species or a star that is not in the game", tblVisit.name, r.key)
 		}
 		model.SetSpeciesBit(&s.VisitedBy, sp.ID)
-	}
-	for _, r := range rows[tblScan.name] {
-		sp, s := species[r.key[0]], systems[[3]int64(r.key[1:4])]
-		if sp == nil || s == nil {
-			return nil, fmt.Errorf("%s %v names a species or a star that is not in the game", tblScan.name, r.key)
-		}
-		s.RecordScan(sp.ID, n(r.vals[1]))
-	}
-	for _, r := range rows[tblWormhole.name] {
-		sp, s := species[r.key[0]], systems[[3]int64(r.key[1:4])]
-		if sp == nil || s == nil {
-			return nil, fmt.Errorf("%s %v names a species or a star that is not in the game", tblWormhole.name, r.key)
-		}
-		model.SetSpeciesBit(&s.WormholeUsedBy, sp.ID)
 	}
 
 	for _, r := range rows[tblNampla.name] {

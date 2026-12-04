@@ -228,7 +228,9 @@ func TestMultiGameTemporalLifecycle(t *testing.T) {
 	}
 }
 
-func TestScannedTurnRoundTrip(t *testing.T) {
+// TestScannedTurnFromKnowledgeEvents checks that the turn a species last
+// scanned a system comes from its scan events, as of each turn.
+func TestScannedTurnFromKnowledgeEvents(t *testing.T) {
 	ctx := t.Context()
 	d, err := db.OpenMemory("")
 	if err != nil {
@@ -267,19 +269,27 @@ func TestScannedTurnRoundTrip(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var home, other *model.System
+	scans0, err := d.LatestSystemScans(ctx, g.ID, 1, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(scans0) != 1 || scans0[0].Turn != 0 {
+		t.Fatalf("turn 0 scans of species 1 = %+v, want only its home system on turn 0", scans0)
+	}
+	var other *model.System
 	for _, s := range w0.Systems {
-		if turn, ok := s.LastScanned(1); ok {
-			home = s
-			if turn != 0 {
-				t.Fatalf("turn 0 home LastScanned(1) = %d, want 0", turn)
-			}
-		} else if other == nil {
+		if s.X != scans0[0].X || s.Y != scans0[0].Y || s.Z != scans0[0].Z {
 			other = s
+			break
 		}
 	}
-	if home == nil || other == nil {
-		t.Fatalf("expected both a scanned home system and an unscanned system")
+	if other == nil {
+		t.Fatalf("expected an unscanned system")
+	}
+	scanOther := func(w *model.World, turn int) {
+		w.SystemScans = append(w.SystemScans, model.SystemScan{
+			SpeciesID: 1, X: other.X, Y: other.Y, Z: other.Z, Turn: turn, Seq: len(w.SystemScans), NumPlanets: 0,
+		})
 	}
 
 	// Turn 1: species 1 scans other.
@@ -287,11 +297,7 @@ func TestScannedTurnRoundTrip(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, s := range w1.Systems {
-		if s.X == other.X && s.Y == other.Y && s.Z == other.Z {
-			s.RecordScan(1, 1)
-		}
-	}
+	scanOther(w1, 1)
 	if err := d.WorldStore(g.ID, 1).IngestWorld(ctx, "", w1); err != nil {
 		t.Fatal(err)
 	}
@@ -316,31 +322,20 @@ func TestScannedTurnRoundTrip(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, s := range w3.Systems {
-		if s.X == other.X && s.Y == other.Y && s.Z == other.Z {
-			s.RecordScan(1, 3)
-		}
-	}
+	scanOther(w3, 3)
 	if err := d.WorldStore(g.ID, 3).IngestWorld(ctx, "", w3); err != nil {
 		t.Fatal(err)
 	}
 
 	checkOther := func(turn int, wantScanned bool, wantTurn int) {
 		t.Helper()
-		w, err := d.WorldStore(g.ID, turn).LoadWorld(ctx, "")
+		ev, ok, err := d.LatestSystemScan(ctx, g.ID, 1, other.X, other.Y, other.Z, turn)
 		if err != nil {
-			t.Fatalf("load turn %d: %v", turn, err)
+			t.Fatalf("turn %d: %v", turn, err)
 		}
-		for _, s := range w.Systems {
-			if s.X == other.X && s.Y == other.Y && s.Z == other.Z {
-				gotTurn, ok := s.LastScanned(1)
-				if ok != wantScanned || gotTurn != wantTurn {
-					t.Errorf("turn %d: LastScanned(1) = (%d, %v), want (%d, %v)", turn, gotTurn, ok, wantTurn, wantScanned)
-				}
-				return
-			}
+		if ok != wantScanned || (ok && ev.Turn != wantTurn) {
+			t.Errorf("turn %d: scanned = %v on turn %d, want %v on turn %d", turn, ok, ev.Turn, wantScanned, wantTurn)
 		}
-		t.Fatalf("turn %d: system not found", turn)
 	}
 	checkOther(0, false, 0)
 	checkOther(1, true, 1)

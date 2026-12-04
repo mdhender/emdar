@@ -144,13 +144,14 @@ The schema comment sorts each one into one of four kinds:
 |----------------|-----------------------------|---|---|
 | Fixed          | (no `turn_no`)              | Made in turn 0 and the same at every turn | `world_system`, `world_template_planet`, `world_template_planet_gas` |
 | Dated          | `turn_no`                   | One row per change, read as of a turn | `world_galaxy`, `world_planet`, `world_planet_gas`, `world_species`, `world_species_neutral_gas`, `world_species_poison_gas`, `world_species_tech`, `world_nampla`, `world_nampla_item`, `world_ship`, `world_ship_item` |
-| Dated relation | `turn_no`, with `is_active` | A pair that holds or stops holding from a turn on | `world_system_visit`, `world_system_scan`, `world_system_wormhole`, `world_species_contact`, `world_species_ally`, `world_species_enemy` |
+| Dated relation | `turn_no`, with `is_active` | A pair that holds or stops holding from a turn on | `world_system_visit`, `world_species_contact`, `world_species_ally`, `world_species_enemy` |
 | Of one turn    | `turn_no` is not last       | Belongs to its turn alone; not carried forward | `world_species_log`, `world_transaction`, `world_location`, `world_report`, `knowledge_system_scan`, `knowledge_planet_scan`, `knowledge_planet_scan_gas`, `knowledge_wormhole_dest` |
 
 The four `knowledge_*` tables record typed, turn-scoped observations disclosed to a species during a turn: system scans (with their planets and atmospheric gases) and wormhole destination disclosures.
 Each observation is keyed by `(game_id, species_id, x, y, z, turn_no, seq)` so multiple disclosures in the same turn preserve order and capture exact values at the moment of disclosure before later phases mutate the world.
 Species-scoped queries read the latest observation with `turn_no <= :turn` ordered by `(turn_no DESC, seq DESC)`.
 Because all four tables are part of `worldTurnTables`, `DiscardTurn` removes candidate observations and `ReleaseTurn` freezes them atomically with the turn's world rows.
+They are the only record of what a species has scanned and which wormhole destinations it has learned: there is no world relation table for either, and `model.System` carries no per-species scan or wormhole bits (#17).
 
 `world_message` has a `turn_no` but is keyed by message number alone.
 A message is written once, in the turn it was sent, and its number is never reused.

@@ -415,9 +415,10 @@ The ships of a species; without `species`, those of every species the scope sees
 | `loading_point`, `unloading_point` | colony names a transport loads and unloads at, or `None` |
 | `dest` | `struct(x, y, z)` of its destination, or `None` |
 
-### `emdar.systems(as_of = None)`
+### `emdar.systems(as_of = None, species = None)`
 
 Every star system.
+In the gamemaster scope, `species = N` returns the systems as species N sees them, with the species-scope fields below.
 
 | Field | Value |
 | --- | --- |
@@ -429,12 +430,15 @@ Every star system.
 | `visited_by` | gamemaster scope: list of the species numbers that have visited; species scope: `None` |
 | `visited` | species scope: whether the species has visited; gamemaster scope: `None` |
 
-### `emdar.scan(x, y, z, species = None, as_of = None)`
+### `emdar.scan(x, y, z, species = None, as_of = None, observed = False)`
 
 The system at `x y z`: `struct(x, y, z, star, scanned_turn, planets)`.
 In a species scope, `species` defaults to the script's species, `scanned_turn` is the turn (`<= as_of`) when that species last scanned the system, and physical planet fields come from the exact observation recorded at that scan (even if later phases on the same turn mutated the planet).
 `named` and `econ_efficiency` are joined from the species' own `as_of` colony state, so colonizing a previously scanned planet reports its current `named` entry and `econ_efficiency` without altering the earlier scan's physical attributes.
 In the gamemaster scope, `planets` come from `as_of`, and `scanned_turn` is the turn the given `species` last scanned the system (or `None` if no species is given or it has not scanned the system).
+With `observed = True` and a `species`, the gamemaster reads that species' recorded scan exactly as its own scope does, which is an error if the species has not scanned the system.
+`observed` has no effect in a species scope, where scans are always the recorded ones.
+`scanned_turn`, in every scope, comes from the species' scan events (the `knowledge_*` tables).
 
 | Planet field | Value |
 | --- | --- |
@@ -446,9 +450,9 @@ In the gamemaster scope, `planets` come from `as_of`, and `scanned_turn` is the 
 | `lsn` | life support the species needs there; `None` when there is no species |
 | `named` | list of `struct(species, name, kind)` of the named planets there the scope may see |
 
-### `emdar.scans(species = None, as_of = None)`
+### `emdar.scans(species = None, as_of = None, observed = False)`
 
-The scans of every system the species has scanned, as `emdar.scan` returns them.
+The scans of every system the species has scanned, as `emdar.scan` returns them, `observed` included.
 In the gamemaster scope without `species`: every system, without `lsn`.
 
 ### `emdar.log(species = None, as_of = None)`

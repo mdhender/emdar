@@ -8,8 +8,10 @@ usage: tools/growth/drive.py [--new] DBDIR TURNS GAME [GAME ...]
 tools/growth/beta-species.cfg), both set up and on turn 1. DBDIR belongs
 under tmp/.
 
-Each turn, for each game, plan.star (an emdar script, the only reader of
-game state) prints the plan; this driver stores its tech corrections, adds
+Each turn, for each game, the driver generates the default orders, one
+file per species, and runs plan.star (an emdar script, the only reader of
+game state) in each species' own scope to print that species' plan; it
+stores the plan's tech corrections, adds
 its order lines to the engine's default orders (after dropping the default
 jump and scan of the ships it replaces), submits them, and runs and releases
 the turn. The orders submitted are kept in DBDIR/orders/GAME/tNN.
@@ -72,15 +74,20 @@ def drop_ship_orders(lines, ship):
 
 
 def run_turn(db, game):
-    plan = json.loads(emdar(db, "script", "--game", game, PLAN))
-    turn = plan["turn"]
-    for sp in plan["species"]:
-        emdar(db, "correct", "species", "--game", game, "--species", sp["no"], *sp["corrections"])
+    work = os.path.join(ROOT, db, "orders", game, "next")
+    shutil.rmtree(work, ignore_errors=True)
+    os.makedirs(work)
+    emdar(db, "orders", "generate", "--game", game, "--out", work)
+    numbers = sorted(int(m.group(1)) for f in os.listdir(work) if (m := re.fullmatch(r"sp(\d+)\.ord", f)))
+    plans = [json.loads(emdar(db, "script", "--game", game, "--species", no, PLAN)) for no in numbers]
+    turn = plans[0]["turn"]
+    species = [sp for p in plans for sp in p["species"]]
     odir = os.path.join(ROOT, db, "orders", game, f"t{turn:02d}")
     shutil.rmtree(odir, ignore_errors=True)
-    os.makedirs(odir)
-    emdar(db, "orders", "generate", "--game", game, "--out", odir)
-    for sp in plan["species"]:
+    os.rename(work, odir)
+    for sp in species:
+        emdar(db, "correct", "species", "--game", game, "--species", sp["no"], *sp["corrections"])
+    for sp in species:
         path = os.path.join(odir, f"sp{sp['no']:02d}.ord")
         lines = open(path).read().splitlines()
         for ship in sp["replace"]:

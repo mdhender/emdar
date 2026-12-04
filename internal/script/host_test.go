@@ -37,11 +37,8 @@ func testWorld(turn int) *model.World {
 		}
 	}
 	model.SetSpeciesBit(&home1.VisitedBy, 1)
-	home1.RecordScan(1, 0)
 	model.SetSpeciesBit(&far.VisitedBy, 1)
-	far.RecordScan(1, 0)
 	model.SetSpeciesBit(&home2.VisitedBy, 2)
-	home2.RecordScan(2, 0)
 
 	sp1 := &model.Species{ID: 1, Name: "One", X: 1, Y: 1, Z: 1, PN: 1, RequiredGas: model.O2, RequiredGasMin: 10, RequiredGasMax: 30,
 		TechLevel: [6]int{10 + turn, 10, 1, 2, 3, 1}, EconUnits: 500, HpOriginalBase: 1600, AutoOrders: true,
@@ -458,8 +455,6 @@ func TestWormholeDestinationMasking(t *testing.T) {
 		home1.WormHere, home1.WormX, home1.WormY, home1.WormZ = true, 9, 9, 9
 		far.WormHere, far.WormX, far.WormY, far.WormZ = true, 1, 1, 1
 		home2.WormHere, home2.WormX, home2.WormY, home2.WormZ = true, 1, 1, 1
-		// Species 1 traversed the wormhole at 5 5 5, but only scanned 1 1 1.
-		model.SetSpeciesBit(&far.WormholeUsedBy, 1)
 		return w, nil
 	}
 	w0, _ := load(t.Context(), 0)
@@ -502,6 +497,16 @@ for s in emdar.systems():
 	if want := lines("1 (9, 9, 9)", "5 (1, 1, 1)", "9 (1, 1, 1)"); got != want {
 		t.Errorf("gm wormholes: got %q, want %q", got, want)
 	}
+
+	// The gamemaster can read the systems as species 1 sees them.
+	got = runWith(0, `
+for s in emdar.systems(species = 1):
+    w = None if s.wormhole == None else (s.wormhole.x, s.wormhole.y, s.wormhole.z)
+    print(s.x, w, s.planets, s.visited, s.visited_by)
+`)
+	if want := lines("1 (None, None, None) 2 True None", "5 (1, 1, 1) 2 True None", "9 None None False None"); got != want {
+		t.Errorf("gm systems(species = 1): got %q, want %q", got, want)
+	}
 }
 
 func TestStaleScan(t *testing.T) {
@@ -514,15 +519,6 @@ func TestStaleScan(t *testing.T) {
 		far.Planets[0].MiningDifficulty = 150 + 10*turn
 		far.Planets[0].EconEfficiency = 80 + turn
 		far.Planets[1].EconEfficiency = 90 + turn
-		// Reset scan state for far, then record scans on turn 1 and turn 3.
-		far.ScannedBy = [model.NumContactWords]uint32{}
-		far.ScannedTurn = [model.MaxSpecies]int{}
-		switch {
-		case turn >= 3:
-			far.RecordScan(1, 3)
-		case turn >= 1:
-			far.RecordScan(1, 1)
-		}
 		return w, nil
 	}
 	w0, _ := load(t.Context(), 0)
@@ -600,6 +596,29 @@ print(sp.scanned_turn, sp.planets[0].mining_difficulty, sp.planets[0].econ_effic
 	if want := lines("None 170 82", "1 170 82"); got != want {
 		t.Errorf("turn 2 gm scan: got %q, want %q", got, want)
 	}
+
+	// With observed = True the gamemaster reads species 1's recorded scan,
+	// exactly as species 1's scope does.
+	got, err = runWith(0, `
+sc = emdar.scan(5, 5, 5, species = 1, as_of = 2, observed = True)
+all = [x for x in emdar.scans(species = 1, as_of = 2, observed = True) if x.x == 5][0]
+gm = [x for x in emdar.scans(species = 1, as_of = 2) if x.x == 5][0]
+print(sc.scanned_turn, sc.planets[0].mining_difficulty, sc.planets[0].econ_efficiency, sc.planets[1].econ_efficiency)
+print(all.scanned_turn, all.planets[0].mining_difficulty, all.planets[0].econ_efficiency, all.planets[1].econ_efficiency)
+print(gm.scanned_turn, gm.planets[0].mining_difficulty)
+`)
+	if err != nil {
+		t.Fatalf("turn 2 gm observed scan failed: %v", err)
+	}
+	if want := lines("1 160 None 92", "1 160 None 92", "1 170"); got != want {
+		t.Errorf("turn 2 gm observed scan: got %q, want %q", got, want)
+	}
+	if _, err := runWith(0, `emdar.scan(5, 5, 5, as_of = 0, species = 1, observed = True)`); err == nil || !strings.Contains(err.Error(), "has not scanned") {
+		t.Errorf("gm observed scan of an unscanned system: err = %v", err)
+	}
+	if _, err := runWith(0, `emdar.scans(observed = True)`); err == nil || !strings.Contains(err.Error(), "needs a species") {
+		t.Errorf("gm observed scans without a species: err = %v", err)
+	}
 }
 
 func TestScanEconEfficiencyMasking(t *testing.T) {
@@ -616,7 +635,6 @@ func TestScanEconEfficiencyMasking(t *testing.T) {
 		})
 		sp1.NumNamplas = len(sp1.Namplas)
 		w.Systems[0].Planets[1].EconEfficiency = 77
-		w.Systems[2].RecordScan(1, 0)
 		w.Systems[2].Planets[0].EconEfficiency = 88
 		return w, nil
 	}

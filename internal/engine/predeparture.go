@@ -1114,7 +1114,6 @@ func (p *orderPhase) scan(e orders.Entry) {
 	for _, s := range p.w.Systems {
 		if s.X == sh.X && s.Y == sh.Y && s.Z == sh.Z {
 			star = s
-			s.RecordScan(p.sp.ID, p.w.Galaxy.TurnNumber+1)
 			break
 		}
 	}

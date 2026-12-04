@@ -1,9 +1,11 @@
-# plan.star: one turn of a growth strategy for every species of a game.
+# plan.star: one turn of a growth strategy for one species.
 #
-#   emdar script --game G tools/growth/plan.star   (tools/growth/drive.py runs it)
+#   emdar script --game G --species N tools/growth/plan.star   (tools/growth/drive.py runs it)
 #
-# Run in the gamemaster scope; reads the world as of the last released turn
-# and prints a JSON plan:
+# Run in the species' own scope, so it plans only with what the species
+# knows: its own colonies and ships, its recorded scans, the wormholes it has
+# found and the alien colonies it can see. Reads the world as of the last
+# released turn and prints a JSON plan:
 #   {"turn": T, "species": [{"no", "home", "corrections", "pre", "prod",
 #                            "jump", "post", "replace", "log"}]}
 # corrections raise every tech level by one; pre, prod, jump and post are
@@ -20,10 +22,14 @@ MAX_MISHAP_PCT = 15   # largest jump mishap chance a hauler may take
 
 turn = emdar.game.released_turn  # orders are for turn + 1
 
-# Every named planet of every species: none of them is a target.
+# Every named planet the species knows of, its own and the alien colonies it
+# can see: none of them is a target.
 named = {}
 for c in emdar.colonies():
     named[(c.x, c.y, c.z, c.pn)] = True
+for s in emdar.sightings():
+    for c in s.colonies:
+        named[(s.x, s.y, s.z, c.pn)] = True
 
 def dist2(a, b):
     dx, dy, dz = a[0] - b[0], a[1] - b[1], a[2] - b[2]
@@ -164,14 +170,12 @@ def plan(sp, taken):
             break
 
     # Wormhole scout: the first finished scout heads for the nearest wormhole
-    # end the species has scanned, then goes through it every turn, back and
-    # forth, and rescans the system it arrives at. Its plan lines replace
-    # the default orders' jump and scan for it.
+    # end the species has scanned (a species sees a wormhole only once it has
+    # scanned its system), then goes through it every turn, back and forth,
+    # and rescans the system it arrives at. Its plan lines replace the
+    # default orders' jump and scan for it.
     jump, post, replace = [], [], []
-    scanned = {}
-    for s in emdar.scans(no):
-        scanned[(s.x, s.y, s.z)] = True
-    ends = [(y.x, y.y, y.z) for y in emdar.systems() if y.wormhole != None and (y.x, y.y, y.z) in scanned]
+    ends = [(y.x, y.y, y.z) for y in emdar.systems() if y.wormhole != None]
     wscouts = [s for s in ships if s.ship_class == "TR" and s.tonnage == 1 and s.status != "under construction"]
     if ends and wscouts:
         w = wscouts[0]
@@ -193,4 +197,4 @@ def plan(sp, taken):
     return {"no": no, "home": home.name, "corrections": corrections, "pre": pre, "prod": prod,
             "jump": jump, "post": post, "replace": replace, "log": log}
 
-print(json.encode({"turn": turn + 1, "species": [plan(sp, named) for sp in emdar.species()]}))
+print(json.encode({"turn": turn + 1, "species": [plan(sp, named) for sp in emdar.species()]}))  # just this species
