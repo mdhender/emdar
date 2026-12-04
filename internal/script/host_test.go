@@ -208,13 +208,19 @@ print([(x.x, x.y, x.z) for x in emdar.scans(1)], len(emdar.scans()))
 }
 
 func TestSpeciesScope(t *testing.T) {
+	// Gamemaster sees home_system for all systems.
+	gm := mustRun(t, 0, `print([(s.x, s.home_system) for s in emdar.systems()])`)
+	if want := lines(`[(1, True), (5, False), (9, True)]`); gm != want {
+		t.Errorf("gamemaster home_system: got %q, want %q", gm, want)
+	}
+
 	// A species sees itself, the systems it visited, and its own colonies.
 	got := mustRun(t, 1, `
 print([s.no for s in emdar.species()], [c.name for c in emdar.colonies()], len(emdar.ships()))
-print([(s.x, s.visited, s.visited_by) for s in emdar.systems()])
+print([(s.x, s.visited, s.visited_by, s.home_system) for s in emdar.systems()])
 print([(x.x, x.planets[0].lsn) for x in emdar.scans()])
 `)
-	want := lines(`[1] ["Home", "Pit"] 1`, `[(1, True, None), (5, True, None), (9, False, None)]`, `[(1, 0), (5, 3)]`)
+	want := lines(`[1] ["Home", "Pit"] 1`, `[(1, True, None, None), (5, True, None, None), (9, False, None, None)]`, `[(1, 0), (5, 3)]`)
 	if got != want {
 		t.Errorf("got\n%s\nwant\n%s", got, want)
 	}
