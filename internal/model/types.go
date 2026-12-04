@@ -253,6 +253,9 @@ type SpeciesContact struct {
 	Turn      int // turn_no when they met
 	Seq       int // per-turn sequence number
 	Source    ContactSource
+	// ContactName is the met species' name. Reads fill it in from the
+	// species' row; it is not stored with the event.
+	ContactName string
 }
 
 // ObservationSource says how a species observed an alien colony or ship.

@@ -412,7 +412,7 @@ The ships of a species; without `species`, those of every species the scope sees
 | `sublight`, `starbase` | booleans |
 | `x`, `y`, `z`, `pn` | location; `pn` is 0 in deep space; all four are `None` in a species scope when `status` is `"jumped in combat"` or `"forced jump"` |
 | `status` | `"under construction"`, `"on surface"`, `"in orbit"`, `"deep space"`, `"jumped in combat"` or `"forced jump"` |
-| `age`, `remaining_cost`, `just_jumped` | as the game stores them |
+| `age`, `remaining_cost` | as the game stores them |
 | `cargo` | cargo carried |
 | `cargo_room` | units of cargo it can still take |
 | `loading_point`, `unloading_point` | colony names a transport loads and unloads at, or `None` |
@@ -542,6 +542,19 @@ The same interface serves the gamemaster and the players' agents.
 The gamemaster scope sees everything, including a candidate run of the open turn that has not been released.
 A species scope sees what that species is entitled to: its own species, colonies and ships, the star list every player has, and the planets of systems it has scanned.
 A candidate turn may still be discarded and rerun, so a species may not read it.
+
+A species scope cannot see more than that, because it never loads the game's world.
+`emdar script --species N` gives the host only a reader with two things: the species' own view of a turn, and its knowledge events.
+The view (`model.World.SpeciesView`) is a copy holding what the species' turn report and its own orders show it:
+
+- its own species row, without its starting tech levels, tech experience points or the engine's scratch fields;
+- its own colonies and ships; a ship that jumped in combat or was forced to jump has no known location;
+- the current planet of its home planet and of each populated colony, whose efficiency and mining difficulty its report prints;
+- the star list, with each system's coordinates and star only;
+- its own event log, which is also where messages it received appear.
+
+Everything else a species knows comes from its knowledge events: scans, wormholes, visits, contacts, sightings and telescope results.
+The names of species it has met come with its contact events.
 
 ### Why Starlark
 

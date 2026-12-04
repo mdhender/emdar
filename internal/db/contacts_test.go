@@ -77,14 +77,14 @@ func TestSpeciesContactsRoundTrip(t *testing.T) {
 	for _, tc := range []struct {
 		sp, turn int
 		want     string
-	}{{1, 0, ""}, {1, 1, "[2 @1 sector]"}, {2, 1, "[1 @1 combat]"}} {
+	}{{1, 0, ""}, {1, 1, "[2 Two @1 sector]"}, {2, 1, "[1 One @1 combat]"}} {
 		cs, err := d.SpeciesContacts(ctx, g.ID, tc.sp, tc.turn)
 		if err != nil {
 			t.Fatal(err)
 		}
 		var got []string
 		for _, c := range cs {
-			got = append(got, fmt.Sprintf("[%d @%d %s]", c.ContactID, c.Turn, c.Source))
+			got = append(got, fmt.Sprintf("[%d %s @%d %s]", c.ContactID, c.ContactName, c.Turn, c.Source))
 		}
 		if strings.Join(got, " ") != tc.want {
 			t.Errorf("SpeciesContacts(%d) as of %d = %v, want %q", tc.sp, tc.turn, got, tc.want)
@@ -173,5 +173,20 @@ func TestSpeciesContactsRefuseUnrecorded(t *testing.T) {
 				t.Fatalf("IngestWorld: err = %v, want one containing %q", err, tc.want)
 			}
 		})
+	}
+}
+
+func TestSpeciesViewHoldsOnlyTheSpecies(t *testing.T) {
+	ctx := t.Context()
+	d, g := contactGame(t)
+	v, err := d.SpeciesView(ctx, g.ID, 2, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(v.Species) != 1 || v.Species[0].ID != 2 || v.Species[0].Name != "Two" {
+		t.Fatalf("view species = %+v, want only species 2", v.Species)
+	}
+	if v, err := d.SpeciesView(ctx, g.ID, 9, 0); err != nil || v != nil {
+		t.Errorf("view of a species not in the game = %v, %v; want nil", v, err)
 	}
 }

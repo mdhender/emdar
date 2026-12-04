@@ -65,14 +65,24 @@ type KnowledgeProvider interface {
 	TelescopeNotices(ctx context.Context, speciesNo, turn int) ([]model.TelescopeNotice, error)
 }
 
+// SpeciesReader is everything a species scope may read (#22): the species'
+// own view of the world as of a turn (model.World.SpeciesView) and its
+// knowledge events. A species-scope host holds only a SpeciesReader, so it
+// has no way to load the whole world.
+type SpeciesReader interface {
+	KnowledgeProvider
+	SpeciesView(ctx context.Context, speciesNo, turn int) (*model.World, error)
+}
+
 // Host runs scripts against one game under a fixed scope: the gamemaster
 // (species 0), who sees everything, or one species, which sees only its own
 // species, colonies and ships, and the systems it has scanned, and only as
 // of released turns.
 type Host struct {
 	game      Game
-	load      Loader
-	knowledge KnowledgeProvider
+	load      Loader            // the gamemaster's world loader; nil in a species scope
+	knowledge KnowledgeProvider // the gamemaster's knowledge reads
+	reader    SpeciesReader     // a species scope's only source; nil for the gamemaster
 	species   int
 	out       io.Writer
 	maxSteps  uint64
@@ -81,15 +91,17 @@ type Host struct {
 	worlds map[int]*model.World
 }
 
-// New returns a host for game. species is 0 for the gamemaster scope or a
-// species number for that species' scope.
-func New(game Game, load Loader, species int) *Host {
-	return &Host{game: game, load: load, species: species, out: os.Stdout, maxSteps: DefaultMaxSteps}
+// NewGamemaster returns a host for game in the gamemaster scope, which reads
+// the whole world through load and any species' knowledge through kp.
+func NewGamemaster(game Game, load Loader, kp KnowledgeProvider) *Host {
+	return &Host{game: game, load: load, knowledge: kp, out: os.Stdout, maxSteps: DefaultMaxSteps}
 }
 
-// SetKnowledge configures the species-scoped knowledge-event provider used by
-// emdar.scan, emdar.scans, and emdar.systems in species scope.
-func (h *Host) SetKnowledge(kp KnowledgeProvider) { h.knowledge = kp }
+// NewSpecies returns a host for game in species' scope, which reads only
+// through r: the species' own view and its knowledge events.
+func NewSpecies(game Game, r SpeciesReader, species int) *Host {
+	return &Host{game: game, reader: r, species: species, out: os.Stdout, maxSteps: DefaultMaxSteps}
+}
 
 // SetOutput redirects what the script prints to w.
 func (h *Host) SetOutput(w io.Writer) { h.out = w }
@@ -233,7 +245,16 @@ func (h *Host) loadWorld(fn string, turn int) (*model.World, error) {
 	if w, ok := h.worlds[turn]; ok {
 		return w, nil
 	}
-	w, err := h.load(h.ctx, turn)
+	var w *model.World
+	var err error
+	if h.reader != nil {
+		w, err = h.reader.SpeciesView(h.ctx, h.species, turn)
+		if err == nil && w == nil {
+			err = fmt.Errorf("species %d is not in the game", h.species)
+		}
+	} else {
+		w, err = h.load(h.ctx, turn)
+	}
 	if err != nil {
 		return nil, fmt.Errorf("%s: load turn %d: %w", fn, turn, err)
 	}
@@ -316,7 +337,7 @@ func (h *Host) speciesFn(_ *starlark.Thread, fn *starlark.Builtin, args starlark
 		if err != nil {
 			return nil, fmt.Errorf("%s: load contacts of species %d for turn %d: %w", fn.Name(), sp.ID, turn, err)
 		}
-		out[i] = speciesValue(w, sp, contacts)
+		out[i] = speciesValue(sp, contacts)
 	}
 	if no != nil && no != starlark.None {
 		return out[0], nil
@@ -447,6 +468,9 @@ func (h *Host) systems(_ *starlark.Thread, fn *starlark.Builtin, args starlark.T
 // a species has scanned, visited or met, or learned of wormholes, goes
 // through.
 func (h *Host) knowledgeFor(fn string) (KnowledgeProvider, error) {
+	if h.reader != nil {
+		return h.reader, nil
+	}
 	if h.knowledge == nil {
 		return nil, fmt.Errorf("%s: no knowledge provider configured", fn)
 	}

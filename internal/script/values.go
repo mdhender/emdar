@@ -70,16 +70,12 @@ func items(q [model.MaxItems]int) *starlark.Dict {
 
 // contactList lists the species the species has met, from its contact
 // events, with the turn they first met.
-func contactList(w *model.World, contacts []model.SpeciesContact) *starlark.List {
+func contactList(contacts []model.SpeciesContact) *starlark.List {
 	var out []starlark.Value
 	for _, c := range contacts {
-		other := w.SpeciesByNumber(c.ContactID)
-		if other == nil {
-			continue
-		}
 		out = append(out, newStruct(starlark.StringDict{
-			"no":       starlark.MakeInt(other.ID),
-			"name":     starlark.String(other.Name),
+			"no":       starlark.MakeInt(c.ContactID),
+			"name":     starlark.String(c.ContactName),
 			"met_turn": starlark.MakeInt(c.Turn),
 		}))
 	}
@@ -88,16 +84,15 @@ func contactList(w *model.World, contacts []model.SpeciesContact) *starlark.List
 
 // diplomacyList lists the species whose bit is set in bits and that the
 // species has met, as its turn report does (printContactList).
-func diplomacyList(w *model.World, bits [model.NumContactWords]uint32, contacts []model.SpeciesContact) *starlark.List {
+func diplomacyList(bits [model.NumContactWords]uint32, contacts []model.SpeciesContact) *starlark.List {
 	var out []starlark.Value
 	for _, c := range contacts {
-		other := w.SpeciesByNumber(c.ContactID)
-		if other == nil || !model.ContactBit(bits, other.ID-1) {
+		if !model.ContactBit(bits, c.ContactID-1) {
 			continue
 		}
 		out = append(out, newStruct(starlark.StringDict{
-			"no":   starlark.MakeInt(other.ID),
-			"name": starlark.String(other.Name),
+			"no":   starlark.MakeInt(c.ContactID),
+			"name": starlark.String(c.ContactName),
 		}))
 	}
 	return starlark.NewList(out)
@@ -105,7 +100,7 @@ func diplomacyList(w *model.World, bits [model.NumContactWords]uint32, contacts 
 
 // speciesValue is a species; its contacts, and through them which allies and
 // enemies are shown, come from its contact events.
-func speciesValue(w *model.World, sp *model.Species, contacts []model.SpeciesContact) starlark.Value {
+func speciesValue(sp *model.Species, contacts []model.SpeciesContact) starlark.Value {
 	home := starlark.Value(starlark.None)
 	if len(sp.Namplas) > 0 {
 		np := sp.Namplas[0]
@@ -134,9 +129,9 @@ func speciesValue(w *model.World, sp *model.Species, contacts []model.SpeciesCon
 		"fleet_percent_cost": starlark.MakeInt(sp.FleetPercentCost),
 		"colonies":           starlark.MakeInt(countNamed(sp)),
 		"ships":              starlark.MakeInt(countShips(sp)),
-		"contacts":           contactList(w, contacts),
-		"allies":             diplomacyList(w, sp.Ally, contacts),
-		"enemies":            diplomacyList(w, sp.Enemy, contacts),
+		"contacts":           contactList(contacts),
+		"allies":             diplomacyList(sp.Ally, contacts),
+		"enemies":            diplomacyList(sp.Enemy, contacts),
 	})
 }
 
@@ -262,7 +257,7 @@ func (h *Host) shipValue(sp *model.Species, sh *model.Ship) starlark.Value {
 	y := starlark.Value(starlark.MakeInt(sh.Y))
 	z := starlark.Value(starlark.MakeInt(sh.Z))
 	pn := starlark.Value(starlark.MakeInt(sh.PN))
-	if h.species != 0 && (sh.Status == model.JumpedInCombat || sh.Status == model.ForcedJump) {
+	if sh.X < 0 { // a species does not know where a lost ship went (SpeciesView)
 		x, y, z, pn = starlark.None, starlark.None, starlark.None, starlark.None
 	}
 	return newStruct(starlark.StringDict{
@@ -285,7 +280,6 @@ func (h *Host) shipValue(sp *model.Species, sh *model.Ship) starlark.Value {
 		"loading_point":   point(sp, sh.LoadingPoint),
 		"unloading_point": point(sp, sh.UnloadingPoint),
 		"dest":            dest,
-		"just_jumped":     starlark.Bool(sh.JustJumped != 0),
 	})
 }
 

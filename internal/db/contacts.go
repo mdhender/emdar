@@ -87,8 +87,8 @@ func writeContacts(conn *sqlite.Conn, game int64, turn int, w *model.World, ids 
 }
 
 // SpeciesContacts returns the species speciesNo has met with turn_no <=
-// turnNo, each with the turn they first met, ordered by the other species'
-// number.
+// turnNo, each with the turn they first met and its name, ordered by the
+// other species' number.
 func (s *DB) SpeciesContacts(ctx context.Context, gameID int64, speciesNo, turnNo int) ([]model.SpeciesContact, error) {
 	conn, err := s.pool.Take(ctx)
 	if err != nil {
@@ -101,14 +101,20 @@ func (s *DB) SpeciesContacts(ctx context.Context, gameID int64, speciesNo, turnN
 		return nil, err
 	}
 	var out []model.SpeciesContact
-	err = sqlitex.Execute(conn, `SELECT o.species_no, c.turn_no, c.seq, c.source
+	// The met species' name is fixed at setup, so its row as of the turn
+	// read gives the name it was met under.
+	err = sqlitex.Execute(conn, `SELECT o.species_no, c.turn_no, c.seq, c.source,
+		       (SELECT ws.name FROM world_species ws
+		        WHERE ws.game_id = c.game_id AND ws.species_id = c.contact_id AND ws.turn_no <= ?3
+		        ORDER BY ws.turn_no DESC LIMIT 1)
 		FROM knowledge_species_contact c JOIN species o ON o.game_id = c.game_id AND o.id = c.contact_id
-		WHERE c.game_id = ? AND c.species_id = ? AND c.turn_no <= ? ORDER BY o.species_no`, &sqlitex.ExecOptions{
+		WHERE c.game_id = ?1 AND c.species_id = ?2 AND c.turn_no <= ?3 ORDER BY o.species_no`, &sqlitex.ExecOptions{
 		Args: []any{gameID, spID, turnNo},
 		ResultFunc: func(stmt *sqlite.Stmt) error {
 			out = append(out, model.SpeciesContact{
 				SpeciesID: speciesNo, ContactID: stmt.ColumnInt(0),
 				Turn: stmt.ColumnInt(1), Seq: stmt.ColumnInt(2), Source: model.ContactSource(stmt.ColumnText(3)),
+				ContactName: stmt.ColumnText(4),
 			})
 			return nil
 		},
@@ -117,8 +123,7 @@ func (s *DB) SpeciesContacts(ctx context.Context, gameID int64, speciesNo, turnN
 }
 
 // SpeciesContacts returns the species speciesNo has met with turn_no <=
-// turnNo, each with the turn they first met, ordered by the other species'
-// number.
+// turnNo, each with the turn they first met and its name.
 func (ks *KnowledgeStore) SpeciesContacts(ctx context.Context, speciesNo, turnNo int) ([]model.SpeciesContact, error) {
 	return ks.db.SpeciesContacts(ctx, ks.game, speciesNo, turnNo)
 }

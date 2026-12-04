@@ -41,8 +41,7 @@ func TestMixedTurnColonizationEconEfficiency(t *testing.T) {
 		},
 	}
 
-	h := script.New(g, load, 1)
-	h.SetKnowledge(kp)
+	h := newHost(g, load, 1, kp)
 	var out bytes.Buffer
 	h.SetOutput(&out)
 	err := h.Run(t.Context(), "mix.star", `
@@ -201,8 +200,7 @@ func TestKnowledgeWithinTurnAccuracyWormholeAndLifecycle(t *testing.T) {
 		return d.WorldStore(g.ID, turn).LoadWorld(ctx, "acc")
 	}
 	runScript := func(species int, src string) (string, error) {
-		h := script.New(gameInfo, load, species)
-		h.SetKnowledge(d.KnowledgeStore(g.ID))
+		h := newHost(gameInfo, load, species, d.KnowledgeStore(g.ID))
 		var out bytes.Buffer
 		h.SetOutput(&out)
 		err := h.Run(ctx, "test.star", src, nil)

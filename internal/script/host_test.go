@@ -72,6 +72,36 @@ func testWorld(turn int) *model.World {
 // game is a game with turns 0 to 2 released and turn 3 open.
 var game = script.Game{ID: 7, Name: "test", Seed: 42, OpenTurn: 3, HasOpenTurn: true, ReleasedTurn: 2, HasReleasedTurn: true}
 
+// newHost builds a host as emdar script does: the gamemaster loads the
+// world; a species reads only through a SpeciesReader. A kp that is not
+// already one (memKnowledge) is wrapped with a view projected from load.
+func newHost(g script.Game, load script.Loader, species int, kp script.KnowledgeProvider) *script.Host {
+	if kp == nil {
+		kp = &memKnowledge{}
+	}
+	if species == 0 {
+		return script.NewGamemaster(g, load, kp)
+	}
+	if r, ok := kp.(script.SpeciesReader); ok {
+		return script.NewSpecies(g, r, species)
+	}
+	return script.NewSpecies(g, viewReader{kp, load}, species)
+}
+
+// viewReader is a SpeciesReader over an in-memory loader and knowledge.
+type viewReader struct {
+	script.KnowledgeProvider
+	load script.Loader
+}
+
+func (r viewReader) SpeciesView(ctx context.Context, speciesNo, turn int) (*model.World, error) {
+	w, err := r.load(ctx, turn)
+	if err != nil {
+		return nil, err
+	}
+	return w.SpeciesView(speciesNo), nil
+}
+
 // memKnowledge is an in-memory KnowledgeProvider for unit tests.
 type memKnowledge struct {
 	scans     []model.SystemScan
@@ -126,7 +156,7 @@ func contactsFromWorld(w *model.World) []model.SpeciesContact {
 	for _, sp := range w.Species {
 		for _, other := range w.Species {
 			if model.ContactBit(sp.Contact, other.ID-1) {
-				out = append(out, model.SpeciesContact{SpeciesID: sp.ID, ContactID: other.ID, Seq: len(out), Source: model.ContactSector})
+				out = append(out, model.SpeciesContact{SpeciesID: sp.ID, ContactID: other.ID, Seq: len(out), Source: model.ContactSector, ContactName: other.Name})
 			}
 		}
 	}
@@ -277,8 +307,7 @@ func run(t *testing.T, species int, src string, args ...string) (string, error) 
 		}
 		return testWorld(turn), nil
 	}
-	h := script.New(game, load, species)
-	h.SetKnowledge(testKnowledge())
+	h := newHost(game, load, species, testKnowledge())
 	var out bytes.Buffer
 	h.SetOutput(&out)
 	err := h.Run(t.Context(), "test.star", src, args)
@@ -394,7 +423,7 @@ func TestLostShipCoordinates(t *testing.T) {
 	}
 	runWith := func(species int, src string) string {
 		t.Helper()
-		h := script.New(game, load, species)
+		h := newHost(game, load, species, nil)
 		var out bytes.Buffer
 		h.SetOutput(&out)
 		if err := h.Run(t.Context(), "test.star", src, nil); err != nil {
@@ -489,8 +518,7 @@ func TestVisitedWithoutScan(t *testing.T) {
 		visits: visitsFromWorld(w0),
 	}
 	runWith := func(species int, src string) (string, error) {
-		h := script.New(game, load, species)
-		h.SetKnowledge(kp)
+		h := newHost(game, load, species, kp)
 		var out bytes.Buffer
 		h.SetOutput(&out)
 		err := h.Run(t.Context(), "test.star", src, nil)
@@ -536,8 +564,7 @@ func TestVisitedTurn(t *testing.T) {
 	}
 	runWith := func(species int, src string) string {
 		t.Helper()
-		h := script.New(game, func(_ context.Context, turn int) (*model.World, error) { return testWorld(turn), nil }, species)
-		h.SetKnowledge(kp)
+		h := newHost(game, func(_ context.Context, turn int) (*model.World, error) { return testWorld(turn), nil }, species, kp)
 		var out bytes.Buffer
 		h.SetOutput(&out)
 		if err := h.Run(t.Context(), "test.star", src, nil); err != nil {
@@ -589,8 +616,7 @@ func TestWormholeDestinationMasking(t *testing.T) {
 	}
 	runWith := func(species int, src string) string {
 		t.Helper()
-		h := script.New(game, load, species)
-		h.SetKnowledge(kp)
+		h := newHost(game, load, species, kp)
 		var out bytes.Buffer
 		h.SetOutput(&out)
 		if err := h.Run(t.Context(), "test.star", src, nil); err != nil {
@@ -657,8 +683,7 @@ func TestStaleScan(t *testing.T) {
 	}
 	runWith := func(species int, src string) (string, error) {
 		loadedTurns = nil
-		h := script.New(g, countingLoad, species)
-		h.SetKnowledge(kp)
+		h := newHost(g, countingLoad, species, kp)
 		var out bytes.Buffer
 		h.SetOutput(&out)
 		err := h.Run(t.Context(), "test.star", src, nil)
@@ -767,8 +792,7 @@ func TestScanEconEfficiencyMasking(t *testing.T) {
 	}
 	runWith := func(species int, src string) string {
 		t.Helper()
-		h := script.New(game, load, species)
-		h.SetKnowledge(kp)
+		h := newHost(game, load, species, kp)
 		var out bytes.Buffer
 		h.SetOutput(&out)
 		if err := h.Run(t.Context(), "test.star", src, nil); err != nil {
@@ -868,8 +892,7 @@ for t in (0, 1, 2):
 `
 	want := lines("[] []", "[(2, 1)] []", "[(2, 1), (3, 2)] [3]")
 	for _, species := range []int{1, 0} {
-		h := script.New(game, load, species)
-		h.SetKnowledge(kp)
+		h := newHost(game, load, species, kp)
 		var out bytes.Buffer
 		h.SetOutput(&out)
 		if err := h.Run(t.Context(), "test.star", src, nil); err != nil {
@@ -903,8 +926,7 @@ func TestDiplomacyLists(t *testing.T) {
 	kp := &memKnowledge{contacts: contactsFromWorld(w0)}
 	runWith := func(species int, src string) string {
 		t.Helper()
-		h := script.New(game, load, species)
-		h.SetKnowledge(kp)
+		h := newHost(game, load, species, kp)
 		var out bytes.Buffer
 		h.SetOutput(&out)
 		if err := h.Run(t.Context(), "test.star", src, nil); err != nil {
@@ -962,8 +984,7 @@ func TestSightings(t *testing.T) {
 		notices: []model.TelescopeNotice{{SpeciesID: 1, Turn: 2, ShipName: "CS Scout", X: 9, Y: 9, Z: 9}},
 	}
 	runWith := func(species int, kp *memKnowledge, src string) (string, error) {
-		h := script.New(game, func(_ context.Context, turn int) (*model.World, error) { return testWorld(turn), nil }, species)
-		h.SetKnowledge(kp)
+		h := newHost(game, func(_ context.Context, turn int) (*model.World, error) { return testWorld(turn), nil }, species, kp)
 		var out bytes.Buffer
 		h.SetOutput(&out)
 		err := h.Run(t.Context(), "test.star", src, nil)
@@ -1030,7 +1051,7 @@ func TestErrorsAndSandbox(t *testing.T) {
 		}
 	}
 
-	h := script.New(game, func(context.Context, int) (*model.World, error) { return testWorld(0), nil }, 0)
+	h := newHost(game, func(context.Context, int) (*model.World, error) { return testWorld(0), nil }, 0, nil)
 	h.SetOutput(&bytes.Buffer{})
 	h.SetMaxSteps(1000)
 	err := h.Run(t.Context(), "loop.star", "while True:\n    pass\n", nil)

@@ -47,15 +47,21 @@ func newScriptCmd(parent *ff.FlagSet, dbPath *string) *ff.Command {
 				OpenTurn: g.OpenTurn, HasOpenTurn: g.HasOpenTurn,
 				ReleasedTurn: g.ReleasedTurn, HasReleasedTurn: g.HasReleasedTurn,
 			}
-			load := func(ctx context.Context, turn int) (*model.World, error) {
-				return d.WorldStore(g.ID, turn).LoadWorld(ctx, gameIDString(g))
-			}
 			scriptArgs := args[1:]
 			if len(scriptArgs) > 0 && scriptArgs[0] == "--" {
 				scriptArgs = scriptArgs[1:]
 			}
-			h := script.New(game, load, *species)
-			h.SetKnowledge(d.KnowledgeStore(g.ID))
+			// A species scope gets only the species' own view and its
+			// knowledge events; only the gamemaster loads the world.
+			var h *script.Host
+			if *species != 0 {
+				h = script.NewSpecies(game, d.KnowledgeStore(g.ID), *species)
+			} else {
+				load := func(ctx context.Context, turn int) (*model.World, error) {
+					return d.WorldStore(g.ID, turn).LoadWorld(ctx, gameIDString(g))
+				}
+				h = script.NewGamemaster(game, load, d.KnowledgeStore(g.ID))
+			}
 			return h.Run(ctx, args[0], nil, scriptArgs)
 		},
 	}
