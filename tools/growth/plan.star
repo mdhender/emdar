@@ -4,9 +4,12 @@
 #
 # Run in the gamemaster scope; reads the world as of the last released turn
 # and prints a JSON plan:
-#   {"turn": T, "species": [{"no", "home", "corrections", "pre", "prod", "log"}]}
-# corrections raise every tech level by one; pre and prod are order lines to
-# add to the default orders (pre-departure, and production at the home planet).
+#   {"turn": T, "species": [{"no", "home", "corrections", "pre", "prod",
+#                            "jump", "post", "replace", "log"}]}
+# corrections raise every tech level by one; pre, prod, jump and post are
+# order lines to add to the default orders (pre-departure, production at the
+# home planet, jumps, and post-arrival); replace lists the ships whose default
+# jump and scan orders the driver drops first.
 
 TECHS = ["mi", "ma", "ml", "gv", "ls", "bi"]
 MAX_YARDS = 3
@@ -160,10 +163,34 @@ def plan(sp, taken):
         else:
             break
 
+    # Wormhole scout: the first finished scout heads for the nearest wormhole
+    # end the species has scanned, then goes through it every turn, back and
+    # forth, and rescans the system it arrives at. Its plan lines replace
+    # the default orders' jump and scan for it.
+    jump, post, replace = [], [], []
+    scanned = {}
+    for s in emdar.scans(no):
+        scanned[(s.x, s.y, s.z)] = True
+    ends = [(y.x, y.y, y.z) for y in emdar.systems() if y.wormhole != None and (y.x, y.y, y.z) in scanned]
+    wscouts = [s for s in ships if s.ship_class == "TR" and s.tonnage == 1 and s.status != "under construction"]
+    if ends and wscouts:
+        w = wscouts[0]
+        at = (w.x, w.y, w.z)
+        replace.append(w.designation)
+        if at in ends:
+            jump.append("\tWormhole\t%s" % w.designation)
+            log.append("wormhole %s from %d %d %d" % (w.designation, at[0], at[1], at[2]))
+        else:
+            end = sorted(ends, key = lambda e: dist2(e, at))[0]
+            jump.append("\tJump\t%s, %d %d %d" % (w.designation, end[0], end[1], end[2]))
+            log.append("send %s to wormhole at %d %d %d" % (w.designation, end[0], end[1], end[2]))
+        post.append("\tScan\t%s" % w.designation)
+
     corrections = []
     for name in TECHS:
         corrections += [name, getattr(tech, name) + 1]
     log.append("budget %d planned %d colonies %d ships %d targets %d" % (budget, spent, sp.colonies, sp.ships, len(targets)))
-    return {"no": no, "home": home.name, "corrections": corrections, "pre": pre, "prod": prod, "log": log}
+    return {"no": no, "home": home.name, "corrections": corrections, "pre": pre, "prod": prod,
+            "jump": jump, "post": post, "replace": replace, "log": log}
 
 print(json.encode({"turn": turn + 1, "species": [plan(sp, named) for sp in emdar.species()]}))

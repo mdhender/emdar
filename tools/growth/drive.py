@@ -10,8 +10,9 @@ under tmp/.
 
 Each turn, for each game, plan.star (an emdar script, the only reader of
 game state) prints the plan; this driver stores its tech corrections, adds
-its order lines to the engine's default orders, submits them, and runs and
-releases the turn. The orders submitted are kept in DBDIR/orders/GAME/tNN.
+its order lines to the engine's default orders (after dropping the default
+jump and scan of the ships it replaces), submits them, and runs and releases
+the turn. The orders submitted are kept in DBDIR/orders/GAME/tNN.
 """
 import json, os, re, shutil, subprocess, sys
 
@@ -52,6 +53,24 @@ def insert_after(lines, pattern, extra):
     raise ValueError(f"no line matching {pattern!r}")
 
 
+def drop_ship_orders(lines, ship):
+    """Drop the default orders' Jump (with its comment lines) and Scan for ship."""
+    jump = re.compile(r"^\s*Jump\s+" + re.escape(ship) + r"\s*,", re.I)
+    scan = re.compile(r"^\s*Scan\s+" + re.escape(ship) + r"\s*$", re.I)
+    out, skipping = [], False
+    for line in lines:
+        if skipping and re.match(r"^\s*;", line):
+            continue
+        skipping = False
+        if jump.match(line):
+            skipping = True
+            continue
+        if scan.match(line):
+            continue
+        out.append(line)
+    return out
+
+
 def run_turn(db, game):
     plan = json.loads(emdar(db, "script", "--game", game, PLAN))
     turn = plan["turn"]
@@ -64,6 +83,12 @@ def run_turn(db, game):
     for sp in plan["species"]:
         path = os.path.join(odir, f"sp{sp['no']:02d}.ord")
         lines = open(path).read().splitlines()
+        for ship in sp["replace"]:
+            lines = drop_ship_orders(lines, ship)
+        if sp["jump"]:
+            lines = insert_after(lines, r"^START JUMPS", sp["jump"])
+        if sp["post"]:
+            lines = insert_after(lines, r"^START POST-ARRIVAL", sp["post"])
         if sp["pre"]:
             lines = insert_after(lines, r"^START PRE-DEPARTURE", sp["pre"])
         if sp["prod"]:

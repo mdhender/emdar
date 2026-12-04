@@ -17,6 +17,7 @@ It builds `tmp/emdar` first.
   It runs in the gamemaster scope, reads the world only through the `emdar` module, and prints one turn's plan for every species as JSON.
 - `drive.py` applies the plan each turn.
   It stores the tech corrections with `emdar correct`, adds the plan's order lines to the engine's default orders, and submits, runs and releases the turn.
+  For the ships the plan names in `replace` (the wormhole scout), it first drops the default orders' jump and scan.
   It reads nothing from the database or the reports itself.
 - `summary.star` prints each species' colonies, their economy, and their haulers; pass `-- T` to read turn T.
 - `beta-species.cfg` holds the beta game's species.
@@ -29,6 +30,7 @@ Each turn, for each species:
 - the home planet adds shipyards up to 3, then builds TR1 scouts (up to 5) and haulers as large as manufacturing allows (MA/2 tons, up to TR12);
 - the engine's default orders send the scouts to unvisited stars and keep loaded haulers shuttling between the home planet and their colony;
 - the best scanned planets that nobody has named become colonies: in the home sector the home planet develops them directly, elsewhere an idle hauler is loaded for them;
-- idle haulers left over raise mining on existing colonies outside the home sector, best yield first.
+- idle haulers left over raise mining on existing colonies outside the home sector, best yield first;
+- once the species has scanned a wormhole end, its first finished scout flies there and then goes through the wormhole every turn, back and forth, rescanning the system it arrives at.
 
 A planet is a target when its life support penalty is at most 90% and a jump to it has at most a 15% mishap chance.
