@@ -100,17 +100,18 @@ func (h *Host) Run(ctx context.Context, filename string, src any, args []string)
 		argv[i] = starlark.String(a)
 	}
 	members := starlark.StringDict{
-		"game":     h.gameValue(),
-		"scope":    h.scopeValue(),
-		"args":     starlark.Tuple(argv),
-		"turns":    starlark.NewBuiltin("emdar.turns", h.turns),
-		"species":  starlark.NewBuiltin("emdar.species", h.speciesFn),
-		"colonies": starlark.NewBuiltin("emdar.colonies", h.colonies),
-		"ships":    starlark.NewBuiltin("emdar.ships", h.ships),
-		"systems":  starlark.NewBuiltin("emdar.systems", h.systems),
-		"scan":     starlark.NewBuiltin("emdar.scan", h.scan),
-		"scans":    starlark.NewBuiltin("emdar.scans", h.scans),
-		"log":      starlark.NewBuiltin("emdar.log", h.log),
+		"game":      h.gameValue(),
+		"scope":     h.scopeValue(),
+		"args":      starlark.Tuple(argv),
+		"turns":     starlark.NewBuiltin("emdar.turns", h.turns),
+		"species":   starlark.NewBuiltin("emdar.species", h.speciesFn),
+		"colonies":  starlark.NewBuiltin("emdar.colonies", h.colonies),
+		"ships":     starlark.NewBuiltin("emdar.ships", h.ships),
+		"systems":   starlark.NewBuiltin("emdar.systems", h.systems),
+		"scan":      starlark.NewBuiltin("emdar.scan", h.scan),
+		"scans":     starlark.NewBuiltin("emdar.scans", h.scans),
+		"log":       starlark.NewBuiltin("emdar.log", h.log),
+		"sightings": starlark.NewBuiltin("emdar.sightings", h.sightings),
 	}
 	predeclared := starlark.StringDict{
 		"emdar": &starlarkstruct.Module{Name: "emdar", Members: members},
@@ -483,4 +484,33 @@ func (h *Host) log(_ *starlark.Thread, fn *starlark.Builtin, args starlark.Tuple
 		return nil, fmt.Errorf("%s: species is required in the gamemaster scope", fn.Name())
 	}
 	return starlark.String(sp.Log), nil
+}
+
+// sightings returns the alien colonies and ships visible to a species in
+// sectors it occupies, matching reportAliens in internal/engine/report.go.
+func (h *Host) sightings(_ *starlark.Thread, fn *starlark.Builtin, args starlark.Tuple, kwargs []starlark.Tuple) (starlark.Value, error) {
+	var species, asOf starlark.Value
+	if err := starlark.UnpackArgs(fn.Name(), args, kwargs, "species?", &species, "as_of?", &asOf); err != nil {
+		return nil, err
+	}
+	w, _, err := h.world(fn.Name(), asOf)
+	if err != nil {
+		return nil, err
+	}
+	var sp *model.Species
+	switch {
+	case species != nil && species != starlark.None:
+		sp, err = h.oneSpecies(fn.Name(), w, species)
+		if err != nil {
+			return nil, err
+		}
+	case h.species != 0:
+		sp = w.SpeciesByNumber(h.species)
+		if sp == nil {
+			return nil, fmt.Errorf("%s: species %d is not in the game", fn.Name(), h.species)
+		}
+	default:
+		return nil, fmt.Errorf("%s: species is required in the gamemaster scope", fn.Name())
+	}
+	return sightingsValue(w, sp), nil
 }

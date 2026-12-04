@@ -593,6 +593,88 @@ print([(e.no, e.name) for e in sp.enemies])
 	}
 }
 
+func TestSightings(t *testing.T) {
+	var distortedSp2 int
+	load := func(_ context.Context, turn int) (*model.World, error) {
+		w := testWorld(turn)
+		sp2 := w.Species[1]
+		sp2.InitTechLevel[model.LS] = 7
+		distortedSp2 = engine.DistortedSpeciesNumber(w, 2)
+
+		outpost := &model.Nampla{Name: "Outpost", X: 5, Y: 5, Z: 5, PN: 1, Status: model.Colony | model.Populated, MiBase: 60, MaBase: 5, Shipyards: 2}
+		outpost.ItemQuantity[model.PD] = 5
+		sneaky := &model.Nampla{Name: "Sneaky", X: 5, Y: 5, Z: 5, PN: 1, Status: model.Colony | model.Populated, MiBase: 100, Hidden: 1}
+		bunker := &model.Nampla{Name: "Bunker", X: 5, Y: 5, Z: 5, PN: 2, Status: model.Colony | model.Populated, MiBase: 120, MaBase: 30, Shipyards: 1, Hidden: 1}
+		bunker.ItemQuantity[model.PD] = 4
+		hiddenInHome := &model.Nampla{Name: "SpyBase", X: 1, Y: 1, Z: 1, PN: 2, Status: model.Colony | model.Populated, MiBase: 40, Hidden: 1}
+		sp2.Namplas = append(sp2.Namplas, outpost, sneaky, bunker, hiddenInHome)
+		sp2.NumNamplas = len(sp2.Namplas)
+
+		scout := &model.Ship{Name: "Scout", X: 5, Y: 5, Z: 5, PN: 1, Status: model.InOrbit, Class: model.CS, Tonnage: 6, Age: 3}
+		lander := &model.Ship{Name: "Lander", X: 5, Y: 5, Z: 5, PN: 1, Status: model.OnSurface, Class: model.TR, Tonnage: 1}
+		hull := &model.Ship{Name: "Hull", X: 5, Y: 5, Z: 5, PN: 1, Status: model.UnderConstruction, Class: model.CS, Tonnage: 6}
+		sharedLander := &model.Ship{Name: "SharedLander", X: 5, Y: 5, Z: 5, PN: 2, Status: model.OnSurface, Class: model.TR, Tonnage: 2, Age: 1}
+		sharedLander.ItemQuantity[model.FD] = 2 // OnSurface ships are never distorted
+		sharedHull := &model.Ship{Name: "SharedHull", X: 5, Y: 5, Z: 5, PN: 2, Status: model.UnderConstruction, Class: model.CS, Tonnage: 6}
+		ghost := &model.Ship{Name: "Ghost", X: 5, Y: 5, Z: 5, PN: 0, Status: model.InDeepSpace, Class: model.TR, ShipType: model.SubLight, Tonnage: 4, Age: 5}
+		ghost.ItemQuantity[model.FD] = 4
+		spyShip := &model.Ship{Name: "SpyShip", X: 1, Y: 1, Z: 1, PN: 2, Status: model.OnSurface, Class: model.TR, Tonnage: 1}
+		sp2.Ships = []*model.Ship{scout, lander, hull, sharedLander, sharedHull, ghost, spyShip}
+		sp2.NumShips = len(sp2.Ships)
+
+		w.Locations = []model.Location{
+			{S: 1, X: 1, Y: 1, Z: 1},
+			{S: 1, X: 5, Y: 5, Z: 5},
+			{S: 2, X: 1, Y: 1, Z: 1},
+			{S: 2, X: 5, Y: 5, Z: 5},
+			{S: 2, X: 9, Y: 9, Z: 9},
+		}
+		return w, nil
+	}
+	runWith := func(species int, src string) (string, error) {
+		h := script.New(game, load, species)
+		var out bytes.Buffer
+		h.SetOutput(&out)
+		err := h.Run(t.Context(), "test.star", src, nil)
+		return out.String(), err
+	}
+
+	src := `
+s = emdar.sightings()
+print([(x.x, x.y, x.z) for x in s])
+sec = s[0]
+print([(c.species, c.species_name, c.name, c.pn, c.kind, c.econ_base, c.pds, c.shipyards, c.hidden) for c in sec.colonies])
+print([(sh.species, sh.species_name, sh.distorted, sh.name, sh.designation, sh.sublight, sh.pn, sh.status, sh.age) for sh in sec.ships])
+`
+	got, err := runWith(1, src)
+	if err != nil {
+		t.Fatalf("species 1 sightings failed: %v", err)
+	}
+	want := lines(
+		`[(5, 5, 5)]`,
+		`[(2, "Two", "Outpost", 1, "colony", 7, None, None, False), (2, "Two", "Bunker", 2, "colony", 20, 4, 1, True)]`,
+		fmt.Sprintf(`[(2, "Two", False, "Scout", "CS Scout", False, 1, "in orbit", 3), (2, "Two", False, "SharedLander", "TR2 SharedLander", False, 2, "on surface", 1), (2, "Two", False, "SharedHull", "CS SharedHull", False, 2, "under construction", None), (%d, None, True, None, "TR4 ???", None, 0, "deep space", None)]`, distortedSp2),
+	)
+	if got != want {
+		t.Errorf("species 1 sightings:\ngot\n%s\nwant\n%s", got, want)
+	}
+
+	// Gamemaster scope requires explicit species and returns the same sightings for species 1.
+	gmGot, err := runWith(0, `print([(x.x, len(x.colonies), len(x.ships)) for x in emdar.sightings(1)])`)
+	if err != nil {
+		t.Fatalf("gm sightings(1) failed: %v", err)
+	}
+	if want := lines(`[(5, 2, 4)]`); gmGot != want {
+		t.Errorf("gm sightings(1): got %q, want %q", gmGot, want)
+	}
+	if _, err := runWith(0, `emdar.sightings()`); err == nil || !strings.Contains(err.Error(), "species is required in the gamemaster scope") {
+		t.Errorf("gm sightings without species: err = %v", err)
+	}
+	if _, err := runWith(1, `emdar.sightings(2)`); err == nil || !strings.Contains(err.Error(), "not visible to species 1") {
+		t.Errorf("species 1 reading species 2 sightings: err = %v", err)
+	}
+}
+
 func TestErrorsAndSandbox(t *testing.T) {
 	for _, tc := range []struct{ src, want string }{
 		{`emdar.scan(0, 0, 0)`, "no star system at 0 0 0"},
