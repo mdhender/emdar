@@ -144,8 +144,8 @@ The schema comment sorts each one into one of four kinds:
 |----------------|-----------------------------|---|---|
 | Fixed          | (no `turn_no`)              | Made in turn 0 and the same at every turn | `world_system`, `world_template_planet`, `world_template_planet_gas` |
 | Dated          | `turn_no`                   | One row per change, read as of a turn | `world_galaxy`, `world_planet`, `world_planet_gas`, `world_species`, `world_species_neutral_gas`, `world_species_poison_gas`, `world_species_tech`, `world_nampla`, `world_nampla_item`, `world_ship`, `world_ship_item` |
-| Dated relation | `turn_no`, with `is_active` | A pair that holds or stops holding from a turn on | `world_species_contact`, `world_species_ally`, `world_species_enemy` |
-| Of one turn    | `turn_no` is not last       | Belongs to its turn alone; not carried forward | `world_species_log`, `world_transaction`, `world_location`, `world_report`, `knowledge_system_scan`, `knowledge_planet_scan`, `knowledge_planet_scan_gas`, `knowledge_wormhole_dest`, `knowledge_system_visit` |
+| Dated relation | `turn_no`, with `is_active` | A pair that holds or stops holding from a turn on | `world_species_ally`, `world_species_enemy` |
+| Of one turn    | `turn_no` is not last       | Belongs to its turn alone; not carried forward | `world_species_log`, `world_transaction`, `world_location`, `world_report`, `knowledge_system_scan`, `knowledge_planet_scan`, `knowledge_planet_scan_gas`, `knowledge_wormhole_dest`, `knowledge_system_visit`, `knowledge_species_contact` |
 
 The four `knowledge_*` tables record typed, turn-scoped observations disclosed to a species during a turn: system scans (with their planets and atmospheric gases) and wormhole destination disclosures.
 Each observation is keyed by `(game_id, species_id, x, y, z, turn_no, seq)` so multiple disclosures in the same turn preserve order and capture exact values at the moment of disclosure before later phases mutate the world.
@@ -160,6 +160,11 @@ The engine still reads `model.System.VisitedBy` while a turn runs, so the store 
 The engine sets a bit only through `World.RecordVisit`, which also appends the event.
 On save the store checks that the bits and the events agree and refuses the world if they do not, so a visit marked without an event fails loudly instead of being lost on the next load.
 The default-order and report code that marks stars visited to spread scouts out works on worlds that are never saved.
+
+`knowledge_species_contact` records the turn a species first met another, and how (`model.ContactSource`: sharing a sector at the end of a turn, or an enmity declared in combat) (#20).
+It follows the visit pattern exactly: the key is `(game_id, species_id, contact_id)`, so a pair meets once, in one direction; `model.Species.Contact` is derived from the events on load; the engine sets a bit only through `World.RecordContact`; and the store refuses a world whose bits and events disagree.
+There is no `world_species_contact`.
+Alliances and enmities are the species' own declarations, not knowledge of others, and stay dated relations in `world_species_ally` and `world_species_enemy`.
 
 `world_message` has a `turn_no` but is keyed by message number alone.
 A message is written once, in the turn it was sent, and its number is never reused.

@@ -112,13 +112,16 @@ type Species struct {
 	EconUnits        int
 	FleetCost        int
 	FleetPercentCost int
-	Contact          [NumContactWords]uint32
-	Ally             [NumContactWords]uint32
-	Enemy            [NumContactWords]uint32
-	NumNamplas       int
-	NumShips         int
-	Namplas          []*Nampla
-	Ships            []*Ship
+	// Contact has a bit for each species this one has met. It is derived
+	// from the species' contact events; World.RecordContact is the only way
+	// a turn may set a bit.
+	Contact    [NumContactWords]uint32
+	Ally       [NumContactWords]uint32
+	Enemy      [NumContactWords]uint32
+	NumNamplas int
+	NumShips   int
+	Namplas    []*Nampla
+	Ships      []*Ship
 
 	// Log is the accumulated event log (spNN.log) for the current turn,
 	// carried verbatim through ingest and prepended to the turn report.
@@ -227,6 +230,31 @@ type SystemVisit struct {
 	Source    VisitSource
 }
 
+// ContactSource says how a species first met another.
+type ContactSource string
+
+// The ways a species first meets another.
+const (
+	// ContactCombat: the species declared the other an enemy after it
+	// surprise-attacked the species or one of its allies. fhc marks the
+	// contact here, but only an ally can betray, and a species can ally only
+	// one it has met, so through orders this never makes a first contact.
+	ContactCombat ContactSource = "combat"
+	// ContactSector: at the end of a turn the species could see the other
+	// in a sector where both had a colony or a ship.
+	ContactSector ContactSource = "sector"
+)
+
+// SpeciesContact records the turn a species first met another. A species
+// meets another at most once: later meetings record nothing.
+type SpeciesContact struct {
+	SpeciesID int // 1-based species number of the species that met
+	ContactID int // 1-based species number of the species it met
+	Turn      int // turn_no when they met
+	Seq       int // per-turn sequence number
+	Source    ContactSource
+}
+
 // World is the complete game state assembled in memory for rendering.
 type World struct {
 	Galaxy    Galaxy
@@ -245,6 +273,10 @@ type World struct {
 	// System.VisitedBy is derived from them and from earlier turns' visits;
 	// change it only through RecordVisit.
 	SystemVisits []SystemVisit
+	// SpeciesContacts are the first contacts recorded during the current
+	// turn. Species.Contact is derived from them and from earlier turns'
+	// contacts; change it only through RecordContact.
+	SpeciesContacts []SpeciesContact
 	// Messages holds the text of the messages species have sent, keyed by
 	// the message number their MessageToSpecies transaction carries (fhc's
 	// m<number>.msg files, which it never deletes). A new message must not
@@ -321,6 +353,20 @@ func (w *World) RecordVisit(speciesID, turn int, s *System, src VisitSource) boo
 	SetSpeciesBit(&s.VisitedBy, speciesID)
 	w.SystemVisits = append(w.SystemVisits, SystemVisit{
 		SpeciesID: speciesID, X: s.X, Y: s.Y, Z: s.Z, Turn: turn, Seq: len(w.SystemVisits), Source: src,
+	})
+	return true
+}
+
+// RecordContact marks species contactID met by sp on turn. The first meeting
+// sets the bit in sp.Contact and appends a SpeciesContact; a later one
+// changes nothing. It reports whether this was the first meeting.
+func (w *World) RecordContact(sp *Species, contactID, turn int, src ContactSource) bool {
+	if ContactBit(sp.Contact, contactID-1) {
+		return false
+	}
+	SetSpeciesBit(&sp.Contact, contactID)
+	w.SpeciesContacts = append(w.SpeciesContacts, SpeciesContact{
+		SpeciesID: sp.ID, ContactID: contactID, Turn: turn, Seq: len(w.SpeciesContacts), Source: src,
 	})
 	return true
 }

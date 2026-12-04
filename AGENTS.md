@@ -36,7 +36,7 @@ tools/                # shared assets (e.g. noorders.txt) and reusable scripts
 - Canonical turn phase order is defined by `engine.PhaseNames()`: `locations`, `combat`, `pre-departure`, `jump`, `production`, `post-arrival`, `strike-locations`, `strike`, `finish`.
 - Because `internal/db` scopes event logs (`world_species_log`), transactions (`world_transaction`) and knowledge events (`knowledge_*`) to their `turn_no`, each new turn starts with none of them automatically.
   `engine.CloseTurn` works on a world in memory; never save its result back into the turn it was loaded from.
-- Set `model.System.VisitedBy` only through `World.RecordVisit`, which records the visit event; the store refuses a world whose bits and visit events disagree.
+- Set `model.System.VisitedBy` only through `World.RecordVisit`, and `model.Species.Contact` only through `World.RecordContact`; each records its knowledge event, and the store refuses a world whose bits and events disagree.
 
 ## Temporal database (`internal/db`)
 

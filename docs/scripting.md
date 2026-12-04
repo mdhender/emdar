@@ -363,7 +363,10 @@ With `no`, that species; without it, a list of every species the scope sees.
 | `fleet_cost` | fleet maintenance cost |
 | `fleet_percent_cost` | fleet maintenance cost as a share of production |
 | `colonies`, `ships` | how many named planets and ships it has |
-| `contacts`, `allies`, `enemies` | lists of `struct(no, name)` for met species, met allies, and met enemies |
+| `contacts` | list of `struct(no, name, met_turn)` for the species it has met (`<= as_of`), with the turn they first met |
+| `allies`, `enemies` | lists of `struct(no, name)` for met allies and met enemies |
+
+`contacts`, and through them which allies and enemies are listed, come from the species' contact events (`knowledge_species_contact`) in every scope.
 
 ### `emdar.colonies(species = None, as_of = None)`
 

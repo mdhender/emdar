@@ -544,7 +544,7 @@ func (c *combatPhase) declareEnmities() {
 			c.modified[sp.ID] = true
 			sp.Ally[j/32] &^= uint32(1) << uint(j%32)
 			model.SetSpeciesBit(&sp.Enemy, j+1)
-			model.SetSpeciesBit(&sp.Contact, j+1)
+			c.w.RecordContact(sp, j+1, c.w.Galaxy.TurnNumber+1, model.ContactCombat)
 			c.log.file = c.tempLog(i + 1)
 			c.log.str("\n!!! WARNING: Enmity has been automatically declared towards SP " + c.w.SpeciesByNumber(j+1).Name +
 				" because they surprise-attacked SP " + c.w.SpeciesByNumber(betrayed).Name + "!\n")

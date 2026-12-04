@@ -64,10 +64,9 @@ var (
 	tblPoisonGas  = &worldTable{name: "world_species_poison_gas", sparse: true, key: []string{"species_id", "slot"}, cols: []string{"gas"}}
 	tblTech       = &worldTable{name: "world_species_tech", sparse: true, key: []string{"species_id", "tech"},
 		cols: []string{"level", "init_level", "knowledge", "eps"}}
-	tblContact = &worldTable{name: "world_species_contact", sparse: true, key: []string{"species_id", "contact_id"}, cols: []string{"is_active"}}
-	tblAlly    = &worldTable{name: "world_species_ally", sparse: true, key: []string{"species_id", "ally_id"}, cols: []string{"is_active"}}
-	tblEnemy   = &worldTable{name: "world_species_enemy", sparse: true, key: []string{"species_id", "enemy_id"}, cols: []string{"is_active"}}
-	tblNampla  = &worldTable{name: "world_nampla", key: []string{"species_id", "idx"},
+	tblAlly   = &worldTable{name: "world_species_ally", sparse: true, key: []string{"species_id", "ally_id"}, cols: []string{"is_active"}}
+	tblEnemy  = &worldTable{name: "world_species_enemy", sparse: true, key: []string{"species_id", "enemy_id"}, cols: []string{"is_active"}}
+	tblNampla = &worldTable{name: "world_nampla", key: []string{"species_id", "idx"},
 		cols: []string{"name", "x", "y", "z", "pn", "status", "hiding", "hidden", "siege_eff", "shipyards",
 			"ius_needed", "aus_needed", "auto_ius", "auto_aus", "ius_to_install", "aus_to_install",
 			"mi_base", "ma_base", "pop_units", "use_on_ambush", "message", "special"}}
@@ -86,7 +85,7 @@ var worldFixedTables = []*worldTable{tblSystem, tblTemplatePlanet, tblTemplateGa
 // worldDatedTables are the world tables read as of a turn.
 var worldDatedTables = []*worldTable{
 	tblGalaxy, tblPlanet, tblPlanetGas, tblSpecies, tblNeutralGas, tblPoisonGas, tblTech,
-	tblContact, tblAlly, tblEnemy, tblNampla, tblNamplaItem, tblShip, tblShipItem,
+	tblAlly, tblEnemy, tblNampla, tblNamplaItem, tblShip, tblShipItem,
 }
 
 // worldTurnTables names every world table whose rows belong to a turn.
@@ -94,7 +93,7 @@ var worldTurnTables = func() []string {
 	names := []string{
 		"world_message", "world_species_log", "world_transaction", "world_location", "world_report",
 		"knowledge_planet_scan_gas", "knowledge_planet_scan", "knowledge_system_scan", "knowledge_wormhole_dest",
-		"knowledge_system_visit",
+		"knowledge_system_visit", "knowledge_species_contact",
 	}
 	for _, t := range worldDatedTables {
 		names = append(names, t.name)
@@ -347,7 +346,6 @@ func worldRows(w *model.World, ids speciesIDs) (map[string][]worldRow, error) {
 			add(tblTech, append(slices.Clone(sk), int64(tech)),
 				ints(sp.TechLevel[tech], sp.InitTechLevel[tech], sp.TechKnowledge[tech], sp.TechEps[tech]))
 		}
-		rows[tblContact.name] = append(rows[tblContact.name], relations(sk, sp.Contact, ids, w)...)
 		rows[tblAlly.name] = append(rows[tblAlly.name], relations(sk, sp.Ally, ids, w)...)
 		rows[tblEnemy.name] = append(rows[tblEnemy.name], relations(sk, sp.Enemy, ids, w)...)
 		for idx, np := range sp.Namplas {
@@ -477,7 +475,6 @@ func buildWorld(rows map[string][]worldRow, ids speciesIDs) (*model.World, error
 		t    *worldTable
 		bits func(*model.Species) *[model.NumContactWords]uint32
 	}{
-		{tblContact, func(sp *model.Species) *[model.NumContactWords]uint32 { return &sp.Contact }},
 		{tblAlly, func(sp *model.Species) *[model.NumContactWords]uint32 { return &sp.Ally }},
 		{tblEnemy, func(sp *model.Species) *[model.NumContactWords]uint32 { return &sp.Enemy }},
 	} {
@@ -712,6 +709,9 @@ func loadWorld(conn *sqlite.Conn, game int64, turn int) (*model.World, error) {
 	if err := loadVisits(conn, game, turn, w, ids); err != nil {
 		return nil, err
 	}
+	if err := loadContacts(conn, game, turn, w, ids); err != nil {
+		return nil, err
+	}
 
 	w.Resolve()
 	return w, nil
@@ -895,7 +895,10 @@ func writeWorld(conn *sqlite.Conn, game int64, turn int, w *model.World) (err er
 			return fmt.Errorf("write wormhole disclosure %d: %w", seq, err)
 		}
 	}
-	return writeVisits(conn, game, turn, w, ids)
+	if err := writeVisits(conn, game, turn, w, ids); err != nil {
+		return err
+	}
+	return writeContacts(conn, game, turn, w, ids)
 }
 
 // ErrTurnReleased is the error for writing to or discarding a turn that is released.

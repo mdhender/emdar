@@ -77,6 +77,31 @@ type memKnowledge struct {
 	scans     []model.SystemScan
 	wormholes []model.WormholeDest
 	visits    []model.SystemVisit
+	contacts  []model.SpeciesContact
+}
+
+func (k *memKnowledge) SpeciesContacts(_ context.Context, speciesNo, turn int) ([]model.SpeciesContact, error) {
+	var out []model.SpeciesContact
+	for _, c := range k.contacts {
+		if c.SpeciesID == speciesNo && c.Turn <= turn {
+			out = append(out, c)
+		}
+	}
+	slices.SortFunc(out, func(a, b model.SpeciesContact) int { return a.ContactID - b.ContactID })
+	return out, nil
+}
+
+// contactsFromWorld returns a turn-0 contact event for every Contact bit in w.
+func contactsFromWorld(w *model.World) []model.SpeciesContact {
+	var out []model.SpeciesContact
+	for _, sp := range w.Species {
+		for _, other := range w.Species {
+			if model.ContactBit(sp.Contact, other.ID-1) {
+				out = append(out, model.SpeciesContact{SpeciesID: sp.ID, ContactID: other.ID, Seq: len(out), Source: model.ContactSector})
+			}
+		}
+	}
+	return out
 }
 
 func (k *memKnowledge) SystemVisits(_ context.Context, speciesNo, turn int) ([]model.SystemVisit, error) {
@@ -207,7 +232,8 @@ func testKnowledge() *memKnowledge {
 			scanEventFromSystem(1, 0, 1, w0.Systems[1]),
 			scanEventFromSystem(2, 0, 2, w0.Systems[2]),
 		},
-		visits: visitsFromWorld(w0),
+		visits:   visitsFromWorld(w0),
+		contacts: contactsFromWorld(w0),
 	}
 }
 
@@ -793,6 +819,39 @@ print(repr(emdar.log(1, as_of = 1)))
 	}
 }
 
+func TestContactsMetTurn(t *testing.T) {
+	// contacts come from the species' contact events as of the turn read,
+	// with the turn of first contact; an ally shows only once it is met.
+	load := func(_ context.Context, turn int) (*model.World, error) {
+		w := testWorld(turn)
+		w.Species = append(w.Species, &model.Species{ID: 3, Name: "Three"})
+		model.SetSpeciesBit(&w.Species[0].Ally, 3)
+		return w, nil
+	}
+	kp := &memKnowledge{contacts: []model.SpeciesContact{
+		{SpeciesID: 1, ContactID: 2, Turn: 1, Source: model.ContactSector},
+		{SpeciesID: 1, ContactID: 3, Turn: 2, Source: model.ContactCombat},
+	}}
+	src := `
+for t in (0, 1, 2):
+    sp = emdar.species(1, as_of = t)
+    print([(c.no, c.met_turn) for c in sp.contacts], [a.no for a in sp.allies])
+`
+	want := lines("[] []", "[(2, 1)] []", "[(2, 1), (3, 2)] [3]")
+	for _, species := range []int{1, 0} {
+		h := script.New(game, load, species)
+		h.SetKnowledge(kp)
+		var out bytes.Buffer
+		h.SetOutput(&out)
+		if err := h.Run(t.Context(), "test.star", src, nil); err != nil {
+			t.Fatalf("scope %d: %v", species, err)
+		}
+		if got := out.String(); got != want {
+			t.Errorf("scope %d: got %q, want %q", species, got, want)
+		}
+	}
+}
+
 func TestDiplomacyLists(t *testing.T) {
 	// Allies and enemies are only exposed when the species has also met them
 	// (matching printContactList in internal/engine/report.go).
@@ -811,9 +870,12 @@ func TestDiplomacyLists(t *testing.T) {
 		model.SetSpeciesBit(&sp1.Enemy, 4)
 		return w, nil
 	}
+	w0, _ := load(t.Context(), 0)
+	kp := &memKnowledge{contacts: contactsFromWorld(w0)}
 	runWith := func(species int, src string) string {
 		t.Helper()
 		h := script.New(game, load, species)
+		h.SetKnowledge(kp)
 		var out bytes.Buffer
 		h.SetOutput(&out)
 		if err := h.Run(t.Context(), "test.star", src, nil); err != nil {

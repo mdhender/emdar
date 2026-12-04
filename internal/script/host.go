@@ -52,13 +52,14 @@ type Game struct {
 // world it is given.
 type Loader func(ctx context.Context, turn int) (*model.World, error)
 
-// KnowledgeProvider supplies species-scoped scan, wormhole and visit events as
+// KnowledgeProvider supplies species-scoped scan, wormhole, visit and contact events as
 // of a turn without exposing other species' or omniscient world state.
 type KnowledgeProvider interface {
 	LatestSystemScan(ctx context.Context, speciesNo, x, y, z, turn int) (model.SystemScan, bool, error)
 	LatestSystemScans(ctx context.Context, speciesNo, turn int) ([]model.SystemScan, error)
 	LatestWormholeDests(ctx context.Context, speciesNo, turn int) ([]model.WormholeDest, error)
 	SystemVisits(ctx context.Context, speciesNo, turn int) ([]model.SystemVisit, error)
+	SpeciesContacts(ctx context.Context, speciesNo, turn int) ([]model.SpeciesContact, error)
 }
 
 // Host runs scripts against one game under a fixed scope: the gamemaster
@@ -286,24 +287,34 @@ func (h *Host) speciesFn(_ *starlark.Thread, fn *starlark.Builtin, args starlark
 	if err := starlark.UnpackArgs(fn.Name(), args, kwargs, "no?", &no, "as_of?", &asOf); err != nil {
 		return nil, err
 	}
-	w, _, err := h.world(fn.Name(), asOf)
+	w, turn, err := h.world(fn.Name(), asOf)
 	if err != nil {
 		return nil, err
 	}
+	var list []*model.Species
 	if no != nil && no != starlark.None {
 		sp, err := h.oneSpecies(fn.Name(), w, no)
 		if err != nil {
 			return nil, err
 		}
-		return speciesValue(w, sp), nil
+		list = []*model.Species{sp}
+	} else if list, err = h.speciesList(fn.Name(), w, nil); err != nil {
+		return nil, err
 	}
-	list, err := h.speciesList(fn.Name(), w, nil)
+	kp, err := h.knowledgeFor(fn.Name())
 	if err != nil {
 		return nil, err
 	}
 	out := make([]starlark.Value, len(list))
 	for i, sp := range list {
-		out[i] = speciesValue(w, sp)
+		contacts, err := kp.SpeciesContacts(h.ctx, sp.ID, turn)
+		if err != nil {
+			return nil, fmt.Errorf("%s: load contacts of species %d for turn %d: %w", fn.Name(), sp.ID, turn, err)
+		}
+		out[i] = speciesValue(w, sp, contacts)
+	}
+	if no != nil && no != starlark.None {
+		return out[0], nil
 	}
 	return starlark.NewList(out), nil
 }
@@ -428,7 +439,8 @@ func (h *Host) systems(_ *starlark.Thread, fn *starlark.Builtin, args starlark.T
 }
 
 // knowledgeFor returns the knowledge-event provider, which every read of what
-// a species has scanned or learned of wormholes goes through.
+// a species has scanned, visited or met, or learned of wormholes, goes
+// through.
 func (h *Host) knowledgeFor(fn string) (KnowledgeProvider, error) {
 	if h.knowledge == nil {
 		return nil, fmt.Errorf("%s: no knowledge provider configured", fn)

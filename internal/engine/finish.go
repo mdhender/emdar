@@ -565,7 +565,8 @@ func (f *finishPhase) deliverMessages() {
 }
 
 // updateContacts adds to the species' contacts every alien in a system
-// where it has a colony or ship, unless the alien is hidden from it.
+// where it has a colony or ship, unless the alien is hidden from it. It runs
+// after the turn number has advanced, so that number is the turn's.
 func (f *finishPhase) updateContacts(sp *model.Species) {
 	locs := f.w.Locations
 	for _, a := range locs {
@@ -577,7 +578,7 @@ func (f *finishPhase) updateContacts(sp *model.Species) {
 				continue
 			}
 			if alienIsVisible(f.w, b.X, b.Y, b.Z, sp, f.w.SpeciesByNumber(b.S)) {
-				model.SetSpeciesBit(&sp.Contact, b.S)
+				f.w.RecordContact(sp, b.S, f.w.Galaxy.TurnNumber, model.ContactSector)
 			}
 		}
 	}

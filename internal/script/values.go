@@ -66,14 +66,31 @@ func items(q [model.MaxItems]int) *starlark.Dict {
 	return d
 }
 
-func contactList(w *model.World, sp *model.Species, bits [model.NumContactWords]uint32, requireContact bool) *starlark.List {
+// contactList lists the species the species has met, from its contact
+// events, with the turn they first met.
+func contactList(w *model.World, contacts []model.SpeciesContact) *starlark.List {
 	var out []starlark.Value
-	for _, other := range w.Species {
-		idx := other.ID - 1
-		if !model.ContactBit(bits, idx) {
+	for _, c := range contacts {
+		other := w.SpeciesByNumber(c.ContactID)
+		if other == nil {
 			continue
 		}
-		if requireContact && !model.ContactBit(sp.Contact, idx) {
+		out = append(out, newStruct(starlark.StringDict{
+			"no":       starlark.MakeInt(other.ID),
+			"name":     starlark.String(other.Name),
+			"met_turn": starlark.MakeInt(c.Turn),
+		}))
+	}
+	return starlark.NewList(out)
+}
+
+// diplomacyList lists the species whose bit is set in bits and that the
+// species has met, as its turn report does (printContactList).
+func diplomacyList(w *model.World, bits [model.NumContactWords]uint32, contacts []model.SpeciesContact) *starlark.List {
+	var out []starlark.Value
+	for _, c := range contacts {
+		other := w.SpeciesByNumber(c.ContactID)
+		if other == nil || !model.ContactBit(bits, other.ID-1) {
 			continue
 		}
 		out = append(out, newStruct(starlark.StringDict{
@@ -84,7 +101,9 @@ func contactList(w *model.World, sp *model.Species, bits [model.NumContactWords]
 	return starlark.NewList(out)
 }
 
-func speciesValue(w *model.World, sp *model.Species) starlark.Value {
+// speciesValue is a species; its contacts, and through them which allies and
+// enemies are shown, come from its contact events.
+func speciesValue(w *model.World, sp *model.Species, contacts []model.SpeciesContact) starlark.Value {
 	home := starlark.Value(starlark.None)
 	if len(sp.Namplas) > 0 {
 		np := sp.Namplas[0]
@@ -113,9 +132,9 @@ func speciesValue(w *model.World, sp *model.Species) starlark.Value {
 		"fleet_percent_cost": starlark.MakeInt(sp.FleetPercentCost),
 		"colonies":           starlark.MakeInt(countNamed(sp)),
 		"ships":              starlark.MakeInt(countShips(sp)),
-		"contacts":           contactList(w, sp, sp.Contact, false),
-		"allies":             contactList(w, sp, sp.Ally, true),
-		"enemies":            contactList(w, sp, sp.Enemy, true),
+		"contacts":           contactList(w, contacts),
+		"allies":             diplomacyList(w, sp.Ally, contacts),
+		"enemies":            diplomacyList(w, sp.Enemy, contacts),
 	})
 }
 
