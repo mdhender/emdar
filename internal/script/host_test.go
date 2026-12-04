@@ -183,6 +183,37 @@ for s in emdar.ships(1):
 	}
 }
 
+func TestLostShipCoordinates(t *testing.T) {
+	load := func(_ context.Context, turn int) (*model.World, error) {
+		w := testWorld(turn)
+		sp := w.Species[0]
+		sp.Ships = append(sp.Ships,
+			&model.Ship{Name: "Fled", X: 5, Y: 5, Z: 5, PN: 2, Status: model.JumpedInCombat, Class: model.TR, Tonnage: 2},
+			&model.Ship{Name: "Mishap", X: 9, Y: 9, Z: 9, PN: 1, Status: model.ForcedJump, Class: model.TR, Tonnage: 1},
+		)
+		sp.NumShips = len(sp.Ships)
+		return w, nil
+	}
+	runWith := func(species int, src string) string {
+		t.Helper()
+		h := script.New(game, load, species)
+		var out bytes.Buffer
+		h.SetOutput(&out)
+		if err := h.Run(t.Context(), "test.star", src, nil); err != nil {
+			t.Fatalf("script failed: %v", err)
+		}
+		return out.String()
+	}
+
+	src := `print([(s.name, s.status, s.x, s.y, s.z, s.pn) for s in emdar.ships(1)])`
+	if got, want := runWith(0, src), lines(`[("Hauler", "in orbit", 1, 1, 1, 1), ("Fled", "jumped in combat", 5, 5, 5, 2), ("Mishap", "forced jump", 9, 9, 9, 1)]`); got != want {
+		t.Errorf("gamemaster scope:\ngot  %q\nwant %q", got, want)
+	}
+	if got, want := runWith(1, src), lines(`[("Hauler", "in orbit", 1, 1, 1, 1), ("Fled", "jumped in combat", None, None, None, None), ("Mishap", "forced jump", None, None, None, None)]`); got != want {
+		t.Errorf("species scope:\ngot  %q\nwant %q", got, want)
+	}
+}
+
 func TestScans(t *testing.T) {
 	got := mustRun(t, 0, `
 s = emdar.scan(1, 1, 1, species = 1)

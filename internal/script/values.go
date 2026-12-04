@@ -198,7 +198,7 @@ func point(sp *model.Species, p int) starlark.Value {
 	return starlark.String(sp.Namplas[p].Name)
 }
 
-func shipValue(sp *model.Species, sh *model.Ship) starlark.Value {
+func (h *Host) shipValue(sp *model.Species, sh *model.Ship) starlark.Value {
 	dest := starlark.Value(starlark.None)
 	if sh.DestX > 0 || sh.DestY > 0 || sh.DestZ > 0 {
 		dest = newStruct(starlark.StringDict{
@@ -213,6 +213,13 @@ func shipValue(sp *model.Species, sh *model.Ship) starlark.Value {
 	if sh.Class >= 0 && sh.Class < len(model.ShipAbbr) {
 		class = model.ShipAbbr[sh.Class]
 	}
+	x := starlark.Value(starlark.MakeInt(sh.X))
+	y := starlark.Value(starlark.MakeInt(sh.Y))
+	z := starlark.Value(starlark.MakeInt(sh.Z))
+	pn := starlark.Value(starlark.MakeInt(sh.PN))
+	if h.species != 0 && (sh.Status == model.JumpedInCombat || sh.Status == model.ForcedJump) {
+		x, y, z, pn = starlark.None, starlark.None, starlark.None, starlark.None
+	}
 	return newStruct(starlark.StringDict{
 		"species":         starlark.MakeInt(sp.ID),
 		"name":            starlark.String(sh.Name),
@@ -221,10 +228,10 @@ func shipValue(sp *model.Species, sh *model.Ship) starlark.Value {
 		"tonnage":         starlark.MakeInt(sh.Tonnage),
 		"sublight":        starlark.Bool(sh.ShipType == model.SubLight),
 		"starbase":        starlark.Bool(sh.ShipType == model.Starbase),
-		"x":               starlark.MakeInt(sh.X),
-		"y":               starlark.MakeInt(sh.Y),
-		"z":               starlark.MakeInt(sh.Z),
-		"pn":              starlark.MakeInt(sh.PN),
+		"x":               x,
+		"y":               y,
+		"z":               z,
+		"pn":              pn,
 		"status":          starlark.String(status),
 		"age":             starlark.MakeInt(sh.Age),
 		"remaining_cost":  starlark.MakeInt(sh.RemainingCost),

@@ -404,7 +404,7 @@ The ships of a species; without `species`, those of every species the scope sees
 | `ship_class` | `"TR"`, `"BA"`, `"ES"`, ... |
 | `tonnage` | tonnage in units of 10,000 tons |
 | `sublight`, `starbase` | booleans |
-| `x`, `y`, `z`, `pn` | location; `pn` is 0 in deep space |
+| `x`, `y`, `z`, `pn` | location; `pn` is 0 in deep space; all four are `None` in a species scope when `status` is `"jumped in combat"` or `"forced jump"` |
 | `status` | `"under construction"`, `"on surface"`, `"in orbit"`, `"deep space"`, `"jumped in combat"` or `"forced jump"` |
 | `age`, `remaining_cost`, `just_jumped` | as the game stores them |
 | `cargo` | cargo carried |

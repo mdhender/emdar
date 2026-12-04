@@ -321,7 +321,7 @@ func (h *Host) ships(_ *starlark.Thread, fn *starlark.Builtin, args starlark.Tup
 			if sh.PN == 99 {
 				continue
 			}
-			out = append(out, shipValue(sp, sh))
+			out = append(out, h.shipValue(sp, sh))
 		}
 	}
 	return starlark.NewList(out), nil
