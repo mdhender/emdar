@@ -52,7 +52,8 @@ type Game struct {
 // world it is given.
 type Loader func(ctx context.Context, turn int) (*model.World, error)
 
-// KnowledgeProvider supplies species-scoped scan, wormhole, visit and contact events as
+// KnowledgeProvider supplies species-scoped knowledge events (scans,
+// wormholes, visits, contacts, alien observations and telescope notices) as
 // of a turn without exposing other species' or omniscient world state.
 type KnowledgeProvider interface {
 	LatestSystemScan(ctx context.Context, speciesNo, x, y, z, turn int) (model.SystemScan, bool, error)
@@ -60,6 +61,8 @@ type KnowledgeProvider interface {
 	LatestWormholeDests(ctx context.Context, speciesNo, turn int) ([]model.WormholeDest, error)
 	SystemVisits(ctx context.Context, speciesNo, turn int) ([]model.SystemVisit, error)
 	SpeciesContacts(ctx context.Context, speciesNo, turn int) ([]model.SpeciesContact, error)
+	AlienObservations(ctx context.Context, speciesNo, turn int, src model.ObservationSource) ([]model.AlienColonySeen, []model.AlienShipSeen, error)
+	TelescopeNotices(ctx context.Context, speciesNo, turn int) ([]model.TelescopeNotice, error)
 }
 
 // Host runs scripts against one game under a fixed scope: the gamemaster
@@ -115,18 +118,20 @@ func (h *Host) Run(ctx context.Context, filename string, src any, args []string)
 		argv[i] = starlark.String(a)
 	}
 	members := starlark.StringDict{
-		"game":      h.gameValue(),
-		"scope":     h.scopeValue(),
-		"args":      starlark.Tuple(argv),
-		"turns":     starlark.NewBuiltin("emdar.turns", h.turns),
-		"species":   starlark.NewBuiltin("emdar.species", h.speciesFn),
-		"colonies":  starlark.NewBuiltin("emdar.colonies", h.colonies),
-		"ships":     starlark.NewBuiltin("emdar.ships", h.ships),
-		"systems":   starlark.NewBuiltin("emdar.systems", h.systems),
-		"scan":      starlark.NewBuiltin("emdar.scan", h.scan),
-		"scans":     starlark.NewBuiltin("emdar.scans", h.scans),
-		"log":       starlark.NewBuiltin("emdar.log", h.log),
-		"sightings": starlark.NewBuiltin("emdar.sightings", h.sightings),
+		"game":              h.gameValue(),
+		"scope":             h.scopeValue(),
+		"args":              starlark.Tuple(argv),
+		"turns":             starlark.NewBuiltin("emdar.turns", h.turns),
+		"species":           starlark.NewBuiltin("emdar.species", h.speciesFn),
+		"colonies":          starlark.NewBuiltin("emdar.colonies", h.colonies),
+		"ships":             starlark.NewBuiltin("emdar.ships", h.ships),
+		"systems":           starlark.NewBuiltin("emdar.systems", h.systems),
+		"scan":              starlark.NewBuiltin("emdar.scan", h.scan),
+		"scans":             starlark.NewBuiltin("emdar.scans", h.scans),
+		"log":               starlark.NewBuiltin("emdar.log", h.log),
+		"sightings":         starlark.NewBuiltin("emdar.sightings", h.sightings),
+		"telescope":         starlark.NewBuiltin("emdar.telescope", h.telescope),
+		"telescope_notices": starlark.NewBuiltin("emdar.telescope_notices", h.telescopeNotices),
 	}
 	predeclared := starlark.StringDict{
 		"emdar": &starlarkstruct.Module{Name: "emdar", Members: members},
@@ -591,31 +596,97 @@ func (h *Host) log(_ *starlark.Thread, fn *starlark.Builtin, args starlark.Tuple
 	return starlark.String(sp.Log), nil
 }
 
-// sightings returns the alien colonies and ships visible to a species in
-// sectors it occupies, matching reportAliens in internal/engine/report.go.
+// sightings returns the alien colonies and ships a species saw at the end of
+// a turn in the sectors it occupied: its report's "Aliens at" sections.
 func (h *Host) sightings(_ *starlark.Thread, fn *starlark.Builtin, args starlark.Tuple, kwargs []starlark.Tuple) (starlark.Value, error) {
-	var species, asOf starlark.Value
-	if err := starlark.UnpackArgs(fn.Name(), args, kwargs, "species?", &species, "as_of?", &asOf); err != nil {
-		return nil, err
-	}
-	w, _, err := h.world(fn.Name(), asOf)
+	return h.alienObservations(fn, args, kwargs, model.ObservedInSector)
+}
+
+// telescope returns what a species' TELESCOPE orders observed in a turn.
+func (h *Host) telescope(_ *starlark.Thread, fn *starlark.Builtin, args starlark.Tuple, kwargs []starlark.Tuple) (starlark.Value, error) {
+	return h.alienObservations(fn, args, kwargs, model.ObservedByTelescope)
+}
+
+// alienObservations returns a species' alien observations of one turn by
+// src, grouped by sector. An alien's species number shows in a species
+// scope only once the species has met it.
+func (h *Host) alienObservations(fn *starlark.Builtin, args starlark.Tuple, kwargs []starlark.Tuple, src model.ObservationSource) (starlark.Value, error) {
+	sp, turn, err := h.observer(fn, args, kwargs)
 	if err != nil {
 		return nil, err
 	}
-	var sp *model.Species
+	kp, err := h.knowledgeFor(fn.Name())
+	if err != nil {
+		return nil, err
+	}
+	cols, ships, err := kp.AlienObservations(h.ctx, sp, turn, src)
+	if err != nil {
+		return nil, fmt.Errorf("%s: load observations of turn %d: %w", fn.Name(), turn, err)
+	}
+	met := func(int) bool { return true }
+	if h.species != 0 {
+		contacts, err := kp.SpeciesContacts(h.ctx, sp, turn)
+		if err != nil {
+			return nil, fmt.Errorf("%s: load contacts for turn %d: %w", fn.Name(), turn, err)
+		}
+		known := map[int]bool{}
+		for _, c := range contacts {
+			known[c.ContactID] = true
+		}
+		met = func(n int) bool { return known[n] }
+	}
+	return observationsValue(cols, ships, met), nil
+}
+
+// telescopeNotices returns the telescope detection notices a species was
+// given in a turn.
+func (h *Host) telescopeNotices(_ *starlark.Thread, fn *starlark.Builtin, args starlark.Tuple, kwargs []starlark.Tuple) (starlark.Value, error) {
+	sp, turn, err := h.observer(fn, args, kwargs)
+	if err != nil {
+		return nil, err
+	}
+	kp, err := h.knowledgeFor(fn.Name())
+	if err != nil {
+		return nil, err
+	}
+	notices, err := kp.TelescopeNotices(h.ctx, sp, turn)
+	if err != nil {
+		return nil, fmt.Errorf("%s: load notices of turn %d: %w", fn.Name(), turn, err)
+	}
+	out := make([]starlark.Value, len(notices))
+	for i, n := range notices {
+		out[i] = newStruct(starlark.StringDict{
+			"ship": starlark.String(n.ShipName),
+			"x":    starlark.MakeInt(n.X), "y": starlark.MakeInt(n.Y), "z": starlark.MakeInt(n.Z),
+		})
+	}
+	return starlark.NewList(out), nil
+}
+
+// observer resolves the species and turn of a call taking species and
+// as_of: the scope's species by default, and required in the gamemaster
+// scope.
+func (h *Host) observer(fn *starlark.Builtin, args starlark.Tuple, kwargs []starlark.Tuple) (int, int, error) {
+	var species, asOf starlark.Value
+	if err := starlark.UnpackArgs(fn.Name(), args, kwargs, "species?", &species, "as_of?", &asOf); err != nil {
+		return 0, 0, err
+	}
+	w, turn, err := h.world(fn.Name(), asOf)
+	if err != nil {
+		return 0, 0, err
+	}
 	switch {
 	case species != nil && species != starlark.None:
-		sp, err = h.oneSpecies(fn.Name(), w, species)
+		sp, err := h.oneSpecies(fn.Name(), w, species)
 		if err != nil {
-			return nil, err
+			return 0, 0, err
 		}
+		return sp.ID, turn, nil
 	case h.species != 0:
-		sp = w.SpeciesByNumber(h.species)
-		if sp == nil {
-			return nil, fmt.Errorf("%s: species %d is not in the game", fn.Name(), h.species)
+		if w.SpeciesByNumber(h.species) == nil {
+			return 0, 0, fmt.Errorf("%s: species %d is not in the game", fn.Name(), h.species)
 		}
-	default:
-		return nil, fmt.Errorf("%s: species is required in the gamemaster scope", fn.Name())
+		return h.species, turn, nil
 	}
-	return sightingsValue(w, sp), nil
+	return 0, 0, fmt.Errorf("%s: species is required in the gamemaster scope", fn.Name())
 }

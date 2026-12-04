@@ -75,7 +75,6 @@ type reporter struct {
 	homePlanet *model.Planet
 
 	fleetPercentCost      int
-	printingAlien         bool
 	shipAlreadyListed     []bool
 	truncateName          bool
 	ignoreFieldDistorters bool
@@ -169,7 +168,6 @@ func (r *reporter) run(opts ReportOptions) {
 	}
 
 	// One-line listing for other planets.
-	r.printingAlien = false
 	headerPrinted := false
 	for i := 0; i < sp.NumNamplas; i++ {
 		nampla := sp.Namplas[i]
@@ -431,7 +429,6 @@ func (r *reporter) doInventory(nampla *model.Nampla, ships []*model.Ship, sp *mo
 		}
 	}
 
-	r.printingAlien = false
 	// Starbases, then transports, then everything else.
 	// The three passes share one "Ships at" header.
 	headerPrinted = false
@@ -463,18 +460,14 @@ func (r *reporter) listShipsAt(nampla *model.Nampla, ships []*model.Ship, sp *mo
 			r.printShipHeader()
 		}
 		*headerPrinted = true
-		r.printShip(ship, sp, r.speciesNumber)
+		r.printShip(ship)
 		r.shipAlreadyListed[si] = true
 	}
 }
 
 func (r *reporter) printShipHeader() {
 	r.printf("  Name                          ")
-	if r.printingAlien {
-		r.printf("                     Species\n")
-	} else {
-		r.printf("                 Cap. Cargo\n")
-	}
+	r.printf("                 Cap. Cargo\n")
 	r.printf(" ---------------------------------------")
 	r.printf("-------------------------------------\n")
 }
@@ -499,19 +492,13 @@ func (r *reporter) printMishapChance(ship *model.Ship, destx, desty, destz int) 
 	r.printf("mishap chance = %d.%02d%%", mishapChance/100, mishapChance%100)
 }
 
-func (r *reporter) printShip(ship *model.Ship, sp *model.Species, speciesNumber int) {
-	r.ignoreFieldDistorters = !r.printingAlien
+// printShip prints one of the species' own ships: its name, capacity, and
+// its cargo or what is left to pay. Alien ships print with printAlienShip.
+func (r *reporter) printShip(ship *model.Ship) {
+	r.ignoreFieldDistorters = true
 
 	r.printf("  %s", r.shipName(ship))
-
-	length := len(r.fullShipID)
-	var n int
-	if r.printingAlien {
-		n = 50
-	} else {
-		n = 46
-	}
-	for i := 0; i < (n - length); i++ {
+	for i := 0; i < 46-len(r.fullShipID); i++ {
 		r.printf(" ")
 	}
 
@@ -524,177 +511,103 @@ func (r *reporter) printShip(ship *model.Ship, sp *model.Species, speciesNumber 
 	default:
 		capacity = ship.Tonnage
 	}
-
-	if r.printingAlien {
-		r.printf(" ")
-	} else {
-		r.printf("%4d  ", capacity)
-		if ship.Status == model.UnderConstruction {
-			r.printf("Left to pay = %d\n", ship.RemainingCost)
-			return
-		}
+	r.printf("%4d  ", capacity)
+	if ship.Status == model.UnderConstruction {
+		r.printf("Left to pay = %d\n", ship.RemainingCost)
+		return
 	}
 
-	if r.printingAlien {
-		if ship.Status == model.OnSurface || ship.ItemQuantity[model.FD] != ship.Tonnage {
-			r.printf("SP %s", sp.Name)
-		} else {
-			r.printf("SP %d", r.distorted(speciesNumber))
-		}
-	} else {
-		needComma := false
-		for i := 0; i < model.MaxItems; i++ {
-			if ship.ItemQuantity[i] > 0 {
-				if needComma {
-					r.printf(",")
-				}
-				r.printf("%d %s", ship.ItemQuantity[i], model.ItemAbbr[i])
-				needComma = true
+	needComma := false
+	for i := 0; i < model.MaxItems; i++ {
+		if ship.ItemQuantity[i] > 0 {
+			if needComma {
+				r.printf(",")
 			}
+			r.printf("%d %s", ship.ItemQuantity[i], model.ItemAbbr[i])
+			needComma = true
 		}
 	}
 	r.printf("\n")
 }
 
-// reportAliens prints the "Aliens at ..." sections for every location the
-// current species occupies that also holds another species.
+// reportAliens prints the "Aliens at ..." sections from the species' sector
+// sightings, which finish recorded for the turn (#21).
 func (r *reporter) reportAliens() {
-	sp := r.species
-	r.printingAlien = true
-	for _, myLoc := range r.w.Locations {
-		if myLoc.S != r.speciesNumber {
-			continue
+	at := [3]int{-1, -1, -1}
+	for _, o := range sectorSightings(r.w, r.speciesNumber) {
+		var loc [3]int
+		if o.colony != nil {
+			loc = [3]int{o.colony.X, o.colony.Y, o.colony.Z}
+		} else {
+			loc = [3]int{o.ship.X, o.ship.Y, o.ship.Z}
 		}
-		headerPrinted := false
-		for _, itsLoc := range r.w.Locations {
-			if itsLoc.S == r.speciesNumber {
-				continue
-			}
-			if myLoc.X != itsLoc.X || myLoc.Y != itsLoc.Y || myLoc.Z != itsLoc.Z {
-				continue
-			}
-			alien := r.w.SpeciesByNumber(itsLoc.S)
-			if alien == nil {
-				continue
-			}
-
-			ourNampla := (*model.Nampla)(nil)
-			for _, nampla := range sp.Namplas {
-				if nampla.X != myLoc.X || nampla.Y != myLoc.Y || nampla.Z != myLoc.Z || nampla.PN == 99 {
-					continue
-				}
-				ourNampla = nampla
-				break
-			}
-
-			for _, alienNampla := range alien.Namplas {
-				if myLoc.X != alienNampla.X || myLoc.Y != alienNampla.Y || myLoc.Z != alienNampla.Z {
-					continue
-				}
-				if alienNampla.Status&model.Populated == 0 {
-					continue
-				}
-				weHaveColonyHere := false
-				for _, nampla := range sp.Namplas {
-					if alienNampla.X != nampla.X || alienNampla.Y != nampla.Y || alienNampla.Z != nampla.Z || alienNampla.PN != nampla.PN {
-						continue
-					}
-					if nampla.Status&model.Populated == 0 {
-						continue
-					}
-					weHaveColonyHere = true
-					break
-				}
-				if alienNampla.Hidden != 0 && !weHaveColonyHere {
-					continue
-				}
-				if !headerPrinted {
-					r.printAlienHeader(myLoc, ourNampla)
-					headerPrinted = true
-				}
-
-				industry := alienNampla.MiBase + alienNampla.MaBase
-				var temp1 string
-				switch {
-				case alienNampla.Status&model.MiningColony != 0:
-					temp1 = "Mining colony"
-				case alienNampla.Status&model.ResortColony != 0:
-					temp1 = "Resort colony"
-				case alienNampla.Status&model.HomePlanet != 0:
-					temp1 = "Home planet"
-				case industry > 0:
-					temp1 = "Colony planet"
-				default:
-					temp1 = "Uncolonized planet"
-				}
-				temp2 := fmt.Sprintf("  %s PL %s (pl #%d)", temp1, alienNampla.Name, alienNampla.PN)
-				r.printf("%-53sSP %s\n", temp2, alien.Name)
-
-				j := industry
-				if industry < 100 {
-					industry = (industry + 5) / 10
-				} else {
-					industry = ((industry + 50) / 100) * 10
-				}
-				if j == 0 {
-					r.printf("      (No economic base.)\n")
-				} else {
-					r.printf("      (Economic base is approximately %d.)\n", industry)
-				}
-
-				if weHaveColonyHere {
-					if alienNampla.ItemQuantity[model.PD] == 1 {
-						r.printf("      (There is 1 %s on the planet.)\n", model.ItemName[model.PD])
-					} else if alienNampla.ItemQuantity[model.PD] > 1 {
-						r.printf("      (There are %d %ss on the planet.)\n", alienNampla.ItemQuantity[model.PD], model.ItemName[model.PD])
-					}
-					if alienNampla.Shipyards == 1 {
-						r.printf("      (There is 1 shipyard on the planet.)\n")
-					} else if alienNampla.Shipyards > 1 {
-						r.printf("      (There are %d shipyards on the planet.)\n", alienNampla.Shipyards)
-					}
-				}
-				if alienNampla.Hidden != 0 {
-					r.printf("      (Colony is actively hiding from alien observation.)\n")
-				}
-			}
-
-			for _, alienShip := range alien.Ships {
-				if alienShip.PN == 99 {
-					continue
-				}
-				if myLoc.X != alienShip.X || myLoc.Y != alienShip.Y || myLoc.Z != alienShip.Z {
-					continue
-				}
-				alienCanHide := true
-				for _, nampla := range sp.Namplas {
-					if alienShip.X != nampla.X || alienShip.Y != nampla.Y || alienShip.Z != nampla.Z || alienShip.PN != nampla.PN {
-						continue
-					}
-					if nampla.Status&model.Populated != 0 {
-						alienCanHide = false
-						break
-					}
-				}
-				if alienCanHide && alienShip.Status == model.OnSurface {
-					continue
-				}
-				if alienCanHide && alienShip.Status == model.UnderConstruction {
-					continue
-				}
-				if !headerPrinted {
-					r.printAlienHeader(myLoc, ourNampla)
-					headerPrinted = true
-				}
-				r.printShip(alienShip, alien, alien.ID)
-			}
+		if loc != at {
+			r.printAlienHeader(loc)
+			at = loc
+		}
+		if o.colony != nil {
+			r.printAlienColony(o.colony)
+		} else {
+			r.printAlienShip(o.ship)
 		}
 	}
-	r.printingAlien = false
 }
 
-func (r *reporter) printAlienHeader(myLoc model.Location, ourNampla *model.Nampla) {
-	r.printf("\n\nAliens at x = %d, y = %d, z = %d", myLoc.X, myLoc.Y, myLoc.Z)
+// printAlienColony prints one alien colony of a sector sighting.
+func (r *reporter) printAlienColony(c *model.AlienColonySeen) {
+	temp2 := fmt.Sprintf("  %s PL %s (pl #%d)", sectorColonyLabels[c.Kind], c.Name, c.PN)
+	r.printf("%-53sSP %s\n", temp2, c.AlienName)
+	if !c.HasEconBase {
+		r.printf("      (No economic base.)\n")
+	} else {
+		r.printf("      (Economic base is approximately %d.)\n", c.EconBase)
+	}
+	if c.Shared {
+		if c.PDs == 1 {
+			r.printf("      (There is 1 %s on the planet.)\n", model.ItemName[model.PD])
+		} else if c.PDs > 1 {
+			r.printf("      (There are %d %ss on the planet.)\n", c.PDs, model.ItemName[model.PD])
+		}
+		if c.Shipyards == 1 {
+			r.printf("      (There is 1 shipyard on the planet.)\n")
+		} else if c.Shipyards > 1 {
+			r.printf("      (There are %d shipyards on the planet.)\n", c.Shipyards)
+		}
+	}
+	if c.Hidden {
+		r.printf("      (Colony is actively hiding from alien observation.)\n")
+	}
+}
+
+// printAlienShip prints one alien ship of a sector sighting, as printShip
+// prints an alien's: it leaves the ignore-field-distorters flag clear.
+func (r *reporter) printAlienShip(sh *model.AlienShipSeen) {
+	r.ignoreFieldDistorters = false
+	r.fullShipID = sh.Designation
+	r.printf("  %s", sh.Designation)
+	for i := 0; i < 50-len(sh.Designation); i++ {
+		r.printf(" ")
+	}
+	r.printf(" ")
+	if sh.Distorted {
+		r.printf("SP %d", sh.DistortedNo)
+	} else {
+		r.printf("SP %s", sh.AlienName)
+	}
+	r.printf("\n")
+}
+
+// printAlienHeader starts the section of the sector at loc, naming the
+// species' first planet there.
+func (r *reporter) printAlienHeader(loc [3]int) {
+	var ourNampla *model.Nampla
+	for _, nampla := range r.species.Namplas {
+		if nampla.X == loc[0] && nampla.Y == loc[1] && nampla.Z == loc[2] && nampla.PN != 99 {
+			ourNampla = nampla
+			break
+		}
+	}
+	r.printf("\n\nAliens at x = %d, y = %d, z = %d", loc[0], loc[1], loc[2])
 	if ourNampla != nil {
 		r.printf(" (PL %s star system)", ourNampla.Name)
 	}
@@ -706,11 +619,6 @@ func (r *reporter) printAlienHeader(myLoc model.Location, ourNampla *model.Nampl
 func (r *reporter) shipName(ship *model.Ship) string {
 	r.fullShipID = shipName(ship, r.truncateName, r.ignoreFieldDistorters)
 	return r.fullShipID
-}
-
-// distorted ports the species-number distortion used for field-distorter ships.
-func (r *reporter) distorted(speciesNumber int) int {
-	return distortedNumber(r.w, speciesNumber)
 }
 
 // lifeSupportNeeded ports life_support_needed.

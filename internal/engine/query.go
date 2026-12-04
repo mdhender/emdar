@@ -16,10 +16,6 @@ func CargoRoom(sh *model.Ship) int { return capacity(sh) }
 // "TR10 Hauler" or "ES Guard".
 func ShipDesignation(sh *model.Ship) string { return shipName(sh, true, true) }
 
-// AlienShipDesignation returns a ship's designation as another species sees it,
-// masking its name when field distorters are active.
-func AlienShipDesignation(sh *model.Ship) string { return shipName(sh, true, false) }
-
 // DistortedSpeciesNumber returns the species number other species see for a
 // field-distorted ship belonging to speciesNumber.
 func DistortedSpeciesNumber(w *model.World, speciesNumber int) int {

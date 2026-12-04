@@ -94,6 +94,7 @@ var worldTurnTables = func() []string {
 		"world_message", "world_species_log", "world_transaction", "world_location", "world_report",
 		"knowledge_planet_scan_gas", "knowledge_planet_scan", "knowledge_system_scan", "knowledge_wormhole_dest",
 		"knowledge_system_visit", "knowledge_species_contact",
+		"knowledge_alien_colony", "knowledge_alien_ship", "knowledge_telescope_notice",
 	}
 	for _, t := range worldDatedTables {
 		names = append(names, t.name)
@@ -712,6 +713,9 @@ func loadWorld(conn *sqlite.Conn, game int64, turn int) (*model.World, error) {
 	if err := loadContacts(conn, game, turn, w, ids); err != nil {
 		return nil, err
 	}
+	if err := loadAlienObservations(conn, game, turn, w, ids); err != nil {
+		return nil, err
+	}
 
 	w.Resolve()
 	return w, nil
@@ -898,7 +902,10 @@ func writeWorld(conn *sqlite.Conn, game int64, turn int, w *model.World) (err er
 	if err := writeVisits(conn, game, turn, w, ids); err != nil {
 		return err
 	}
-	return writeContacts(conn, game, turn, w, ids)
+	if err := writeContacts(conn, game, turn, w, ids); err != nil {
+		return err
+	}
+	return writeAlienObservations(conn, game, turn, w, ids)
 }
 
 // ErrTurnReleased is the error for writing to or discarding a turn that is released.

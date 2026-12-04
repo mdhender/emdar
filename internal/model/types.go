@@ -255,6 +255,80 @@ type SpeciesContact struct {
 	Source    ContactSource
 }
 
+// ObservationSource says how a species observed an alien colony or ship.
+type ObservationSource string
+
+// The ways a species observes aliens.
+const (
+	// ObservedInSector: at the end of a turn, in a sector where the species
+	// has a colony or a ship (the report's "Aliens at" section).
+	ObservedInSector ObservationSource = "sector"
+	// ObservedByTelescope: a TELESCOPE order of one of its starbases.
+	ObservedByTelescope ObservationSource = "telescope"
+)
+
+// AlienColonySeen is an alien colony a species observed during a turn, with
+// only what the observation disclosed, copied as it was then.
+type AlienColonySeen struct {
+	SpeciesID int // observer's 1-based species number
+	Turn      int // turn_no when observed
+	Seq       int // per-turn sequence number, shared with AlienShipSeen
+	Source    ObservationSource
+	X, Y, Z   int
+	PN        int
+	AlienID   int    // the alien's species number; species scopes show it only once met
+	AlienName string // the alien's species name, as disclosed
+	Name      string // the colony's name
+	Kind      string // "home", "mining", "resort", "colony" or "planet"
+	EconBase  int    // approximate economic base, as the report rounds it
+	// HasEconBase is false when the colony has no economic base at all,
+	// which the report words differently from a base that rounds to 0.
+	HasEconBase bool
+	// Shared is set when the observer has a populated colony on the same
+	// planet, which discloses PDs and Shipyards (sector sightings only).
+	Shared    bool
+	PDs       int
+	Shipyards int
+	Hidden    bool // the colony is hiding (shown only when Shared)
+}
+
+// AlienShipSeen is an alien ship a species observed during a turn, with only
+// what the observation disclosed, copied as it was then.
+type AlienShipSeen struct {
+	SpeciesID int // observer's 1-based species number
+	Turn      int // turn_no when observed
+	Seq       int // per-turn sequence number, shared with AlienColonySeen
+	Source    ObservationSource
+	X, Y, Z   int
+	AlienID   int // the alien's species number; species scopes show it only once met
+	// AlienName is the alien's species name, or "" when Distorted.
+	AlienName string
+	// Distorted is set when field distorters hide the ship's identity; the
+	// observer then sees DistortedNo instead of the species.
+	Distorted   bool
+	DistortedNo int
+	Name        string // ship name, or "" when Distorted
+	Designation string // the ship as the report or the order printed it
+	Class       int
+	Tonnage     int
+	ShipType    int
+	Status      int
+	PN          int
+	Age         int
+	AgeKnown    bool // false when Distorted or under construction
+	GTs         int  // gravitic telescope units a telescope saw on a starbase
+}
+
+// TelescopeNotice records that one of a species' ships detected an alien
+// gravitic telescope operating at x y z: where it was, not whose.
+type TelescopeNotice struct {
+	SpeciesID int // 1-based number of the species told
+	Turn      int // turn_no when it was told
+	Seq       int // per-turn sequence number
+	ShipName  string
+	X, Y, Z   int
+}
+
 // World is the complete game state assembled in memory for rendering.
 type World struct {
 	Galaxy    Galaxy
@@ -277,6 +351,13 @@ type World struct {
 	// turn. Species.Contact is derived from them and from earlier turns'
 	// contacts; change it only through RecordContact.
 	SpeciesContacts []SpeciesContact
+	// AlienColoniesSeen and AlienShipsSeen are the alien observations
+	// recorded during the current turn, in one sequence (Seq).
+	AlienColoniesSeen []AlienColonySeen
+	AlienShipsSeen    []AlienShipSeen
+	// TelescopeNotices are the telescope detection notices recorded
+	// during the current turn.
+	TelescopeNotices []TelescopeNotice
 	// Messages holds the text of the messages species have sent, keyed by
 	// the message number their MessageToSpecies transaction carries (fhc's
 	// m<number>.msg files, which it never deletes). A new message must not
@@ -369,6 +450,32 @@ func (w *World) RecordContact(sp *Species, contactID, turn int, src ContactSourc
 		SpeciesID: sp.ID, ContactID: contactID, Turn: turn, Seq: len(w.SpeciesContacts), Source: src,
 	})
 	return true
+}
+
+// nextAlienSeq returns the next sequence number of the turn's alien
+// observations, which colonies and ships share so that their order is kept.
+func (w *World) nextAlienSeq() int {
+	return len(w.AlienColoniesSeen) + len(w.AlienShipsSeen)
+}
+
+// RecordColonySeen appends an alien colony observation, numbering it.
+func (w *World) RecordColonySeen(c AlienColonySeen) AlienColonySeen {
+	c.Seq = w.nextAlienSeq()
+	w.AlienColoniesSeen = append(w.AlienColoniesSeen, c)
+	return c
+}
+
+// RecordShipSeen appends an alien ship observation, numbering it.
+func (w *World) RecordShipSeen(sh AlienShipSeen) AlienShipSeen {
+	sh.Seq = w.nextAlienSeq()
+	w.AlienShipsSeen = append(w.AlienShipsSeen, sh)
+	return sh
+}
+
+// RecordTelescopeNotice appends a telescope detection notice, numbering it.
+func (w *World) RecordTelescopeNotice(n TelescopeNotice) {
+	n.Seq = len(w.TelescopeNotices)
+	w.TelescopeNotices = append(w.TelescopeNotices, n)
 }
 
 // SetSpeciesBit sets the bit for a 1-based species number in a bitfield.

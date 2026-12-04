@@ -174,22 +174,23 @@ func (p *orderPhase) telescope(e orders.Entry) {
 				if p.rnd(100) > chance {
 					continue
 				}
-				if industry < 100 {
-					industry = (industry + 5) / 10
-				} else {
-					industry = ((industry + 50) / 100) * 10
-				}
-				kind := "Colony"
+				kind := "colony"
 				switch {
 				case np.Status&model.HomePlanet != 0:
-					kind = "Home planet"
+					kind = "home"
 				case np.Status&model.ResortColony != 0:
-					kind = "Resort colony"
+					kind = "resort"
 				case np.Status&model.MiningColony != 0:
-					kind = "Mining colony"
+					kind = "mining"
 				}
+				c := p.w.RecordColonySeen(model.AlienColonySeen{
+					SpeciesID: p.sp.ID, Turn: p.w.Galaxy.TurnNumber + 1, Source: model.ObservedByTelescope,
+					X: l.x, Y: l.y, Z: l.z, PN: np.PN,
+					AlienID: alien.ID, AlienName: alien.Name, Name: np.Name, Kind: kind,
+					EconBase: approxEconBase(industry), HasEconBase: industry != 0,
+				})
 				header()
-				p.direct(fmt.Sprintf("\t#%d: %s PL %s (%d)\n", np.PN, kind, np.Name, industry))
+				p.direct(fmt.Sprintf("\t#%d: %s PL %s (%d)\n", c.PN, telescopeColonyLabels[c.Kind], c.Name, c.EconBase))
 			}
 			for _, sh := range alien.Ships {
 				if sh.X != l.x || sh.Y != l.y || sh.Z != l.z || !visible(sh) {
@@ -205,16 +206,18 @@ func (p *orderPhase) telescope(e orders.Entry) {
 				if p.rnd(100) > chance {
 					continue
 				}
-				header()
-				p.direct("\t" + shipName(sh, false, true))
-				detection := 0
+				ev := shipSeen(p.sp, alien, sh, p.w.Galaxy.TurnNumber+1, model.ObservedByTelescope, shipName(sh, false, true))
 				if sh.ShipType == model.Starbase {
-					detection = 2 * sh.ItemQuantity[model.GT]
-					if detection > 0 {
-						p.direct(fmt.Sprintf(" <- %d GTs installed!", sh.ItemQuantity[model.GT]))
-					}
+					ev.GTs = sh.ItemQuantity[model.GT]
+				}
+				ev = p.w.RecordShipSeen(ev)
+				header()
+				p.direct("\t" + ev.Designation)
+				if ev.GTs > 0 {
+					p.direct(fmt.Sprintf(" <- %d GTs installed!", ev.GTs))
 				}
 				p.direct("\n")
+				detection := 2 * ev.GTs
 				detection += 2 * (alien.TechLevel[model.GV] - p.sp.TechLevel[model.GV])
 				if p.rnd(100) > detection {
 					continue

@@ -70,6 +70,7 @@ func runFinish(_ context.Context, st *PhaseState) error {
 		}
 	}
 	w.Locations = buildLocations(w)
+	recordSectorSightings(w, w.Galaxy.TurnNumber)
 	if first {
 		return nil
 	}
@@ -107,6 +108,9 @@ func (f *finishPhase) finishSpecies() {
 	}
 	for _, t := range f.tr {
 		if t.Type == model.TelescopeDetection && t.Number1 == sp.ID {
+			f.w.RecordTelescopeNotice(model.TelescopeNotice{
+				SpeciesID: sp.ID, Turn: f.w.Galaxy.TurnNumber, ShipName: t.Name1, X: t.X, Y: t.Y, Z: t.Z,
+			})
 			f.event()
 			f.str(fmt.Sprintf("! %s detected the operation of an alien gravitic telescope at x = %d, y = %d, z = %d.\n",
 				t.Name1, t.X, t.Y, t.Z))

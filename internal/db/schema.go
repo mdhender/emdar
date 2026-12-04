@@ -583,6 +583,86 @@ CREATE TABLE knowledge_species_contact (
   FOREIGN KEY (game_id, contact_id) REFERENCES species(game_id, id)
 ) WITHOUT ROWID;
 
+-- Of one turn: an alien colony a species observed during a turn, in its
+-- sector at the end of the turn (source 'sector') or with a TELESCOPE order
+-- ('telescope'), holding only what the observation disclosed. seq orders a
+-- turn's colony and ship observations together. alien_id is kept for the
+-- gamemaster; species scopes show it only for a species already met.
+CREATE TABLE knowledge_alien_colony (
+  game_id       INTEGER NOT NULL,
+  species_id    INTEGER NOT NULL,
+  turn_no       INTEGER NOT NULL,
+  seq           INTEGER NOT NULL,
+  source        TEXT NOT NULL,
+  x             INTEGER NOT NULL,
+  y             INTEGER NOT NULL,
+  z             INTEGER NOT NULL,
+  pn            INTEGER NOT NULL,
+  alien_id      INTEGER NOT NULL,
+  alien_name    TEXT NOT NULL,
+  name          TEXT NOT NULL,
+  kind          TEXT NOT NULL,
+  econ_base     INTEGER NOT NULL,
+  has_econ_base INTEGER NOT NULL,
+  shared        INTEGER NOT NULL,
+  pds           INTEGER NOT NULL,
+  shipyards     INTEGER NOT NULL,
+  hidden        INTEGER NOT NULL,
+  PRIMARY KEY (game_id, species_id, turn_no, seq),
+  FOREIGN KEY (game_id, turn_no) REFERENCES turn(game_id, turn_no) ON DELETE CASCADE,
+  FOREIGN KEY (game_id, species_id) REFERENCES species(game_id, id),
+  FOREIGN KEY (game_id, alien_id) REFERENCES species(game_id, id),
+  FOREIGN KEY (game_id, x, y, z) REFERENCES world_system(game_id, x, y, z) ON DELETE CASCADE
+) WITHOUT ROWID;
+
+-- Of one turn: an alien ship a species observed during a turn, as
+-- knowledge_alien_colony. A field-distorted ship has distorted = 1, an
+-- empty alien_name and name, and distorted_no in place of the species.
+CREATE TABLE knowledge_alien_ship (
+  game_id      INTEGER NOT NULL,
+  species_id   INTEGER NOT NULL,
+  turn_no      INTEGER NOT NULL,
+  seq          INTEGER NOT NULL,
+  source       TEXT NOT NULL,
+  x            INTEGER NOT NULL,
+  y            INTEGER NOT NULL,
+  z            INTEGER NOT NULL,
+  alien_id     INTEGER NOT NULL,
+  alien_name   TEXT NOT NULL,
+  distorted    INTEGER NOT NULL,
+  distorted_no INTEGER NOT NULL,
+  name         TEXT NOT NULL,
+  designation  TEXT NOT NULL,
+  class        INTEGER NOT NULL,
+  tonnage      INTEGER NOT NULL,
+  ship_type    INTEGER NOT NULL,
+  status       INTEGER NOT NULL,
+  pn           INTEGER NOT NULL,
+  age          INTEGER NOT NULL,
+  age_known    INTEGER NOT NULL,
+  gts          INTEGER NOT NULL,
+  PRIMARY KEY (game_id, species_id, turn_no, seq),
+  FOREIGN KEY (game_id, turn_no) REFERENCES turn(game_id, turn_no) ON DELETE CASCADE,
+  FOREIGN KEY (game_id, species_id) REFERENCES species(game_id, id),
+  FOREIGN KEY (game_id, alien_id) REFERENCES species(game_id, id)
+) WITHOUT ROWID;
+
+-- Of one turn: a species was told that its ship ship_name detected an alien
+-- gravitic telescope operating at x y z; not whose it was.
+CREATE TABLE knowledge_telescope_notice (
+  game_id    INTEGER NOT NULL,
+  species_id INTEGER NOT NULL,
+  turn_no    INTEGER NOT NULL,
+  seq        INTEGER NOT NULL,
+  ship_name  TEXT NOT NULL,
+  x          INTEGER NOT NULL,
+  y          INTEGER NOT NULL,
+  z          INTEGER NOT NULL,
+  PRIMARY KEY (game_id, species_id, turn_no, seq),
+  FOREIGN KEY (game_id, turn_no) REFERENCES turn(game_id, turn_no) ON DELETE CASCADE,
+  FOREIGN KEY (game_id, species_id) REFERENCES species(game_id, id)
+) WITHOUT ROWID;
+
 -- Gamemaster corrections are kept apart from the world tables so that
 -- discarding a candidate does not remove them; every run of their turn
 -- applies them to the world before the first phase.

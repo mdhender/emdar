@@ -78,6 +78,35 @@ type memKnowledge struct {
 	wormholes []model.WormholeDest
 	visits    []model.SystemVisit
 	contacts  []model.SpeciesContact
+	colonies  []model.AlienColonySeen
+	ships     []model.AlienShipSeen
+	notices   []model.TelescopeNotice
+}
+
+func (k *memKnowledge) AlienObservations(_ context.Context, speciesNo, turn int, src model.ObservationSource) ([]model.AlienColonySeen, []model.AlienShipSeen, error) {
+	var cols []model.AlienColonySeen
+	var ships []model.AlienShipSeen
+	for _, c := range k.colonies {
+		if c.SpeciesID == speciesNo && c.Turn == turn && c.Source == src {
+			cols = append(cols, c)
+		}
+	}
+	for _, sh := range k.ships {
+		if sh.SpeciesID == speciesNo && sh.Turn == turn && sh.Source == src {
+			ships = append(ships, sh)
+		}
+	}
+	return cols, ships, nil
+}
+
+func (k *memKnowledge) TelescopeNotices(_ context.Context, speciesNo, turn int) ([]model.TelescopeNotice, error) {
+	var out []model.TelescopeNotice
+	for _, n := range k.notices {
+		if n.SpeciesID == speciesNo && n.Turn == turn {
+			out = append(out, n)
+		}
+	}
+	return out, nil
 }
 
 func (k *memKnowledge) SpeciesContacts(_ context.Context, speciesNo, turn int) ([]model.SpeciesContact, error) {
@@ -905,45 +934,36 @@ print([(e.no, e.name) for e in sp.enemies])
 }
 
 func TestSightings(t *testing.T) {
-	var distortedSp2 int
-	load := func(_ context.Context, turn int) (*model.World, error) {
-		w := testWorld(turn)
-		sp2 := w.Species[1]
-		sp2.InitTechLevel[model.LS] = 7
-		distortedSp2 = engine.DistortedSpeciesNumber(w, 2)
-
-		outpost := &model.Nampla{Name: "Outpost", X: 5, Y: 5, Z: 5, PN: 1, Status: model.Colony | model.Populated, MiBase: 60, MaBase: 5, Shipyards: 2}
-		outpost.ItemQuantity[model.PD] = 5
-		sneaky := &model.Nampla{Name: "Sneaky", X: 5, Y: 5, Z: 5, PN: 1, Status: model.Colony | model.Populated, MiBase: 100, Hidden: 1}
-		bunker := &model.Nampla{Name: "Bunker", X: 5, Y: 5, Z: 5, PN: 2, Status: model.Colony | model.Populated, MiBase: 120, MaBase: 30, Shipyards: 1, Hidden: 1}
-		bunker.ItemQuantity[model.PD] = 4
-		hiddenInHome := &model.Nampla{Name: "SpyBase", X: 1, Y: 1, Z: 1, PN: 2, Status: model.Colony | model.Populated, MiBase: 40, Hidden: 1}
-		sp2.Namplas = append(sp2.Namplas, outpost, sneaky, bunker, hiddenInHome)
-		sp2.NumNamplas = len(sp2.Namplas)
-
-		scout := &model.Ship{Name: "Scout", X: 5, Y: 5, Z: 5, PN: 1, Status: model.InOrbit, Class: model.CS, Tonnage: 6, Age: 3}
-		lander := &model.Ship{Name: "Lander", X: 5, Y: 5, Z: 5, PN: 1, Status: model.OnSurface, Class: model.TR, Tonnage: 1}
-		hull := &model.Ship{Name: "Hull", X: 5, Y: 5, Z: 5, PN: 1, Status: model.UnderConstruction, Class: model.CS, Tonnage: 6}
-		sharedLander := &model.Ship{Name: "SharedLander", X: 5, Y: 5, Z: 5, PN: 2, Status: model.OnSurface, Class: model.TR, Tonnage: 2, Age: 1}
-		sharedLander.ItemQuantity[model.FD] = 2 // OnSurface ships are never distorted
-		sharedHull := &model.Ship{Name: "SharedHull", X: 5, Y: 5, Z: 5, PN: 2, Status: model.UnderConstruction, Class: model.CS, Tonnage: 6}
-		ghost := &model.Ship{Name: "Ghost", X: 5, Y: 5, Z: 5, PN: 0, Status: model.InDeepSpace, Class: model.TR, ShipType: model.SubLight, Tonnage: 4, Age: 5}
-		ghost.ItemQuantity[model.FD] = 4
-		spyShip := &model.Ship{Name: "SpyShip", X: 1, Y: 1, Z: 1, PN: 2, Status: model.OnSurface, Class: model.TR, Tonnage: 1}
-		sp2.Ships = []*model.Ship{scout, lander, hull, sharedLander, sharedHull, ghost, spyShip}
-		sp2.NumShips = len(sp2.Ships)
-
-		w.Locations = []model.Location{
-			{S: 1, X: 1, Y: 1, Z: 1},
-			{S: 1, X: 5, Y: 5, Z: 5},
-			{S: 2, X: 1, Y: 1, Z: 1},
-			{S: 2, X: 5, Y: 5, Z: 5},
-			{S: 2, X: 9, Y: 9, Z: 9},
-		}
-		return w, nil
+	// Sightings and telescope results come from the observation events of
+	// the turn read. An alien's species number shows in a species scope
+	// only once the species has met it; a distorted ship shows its
+	// distorted number in every scope.
+	sector, telescope := model.ObservedInSector, model.ObservedByTelescope
+	kp := &memKnowledge{
+		colonies: []model.AlienColonySeen{
+			{SpeciesID: 1, Turn: 2, Seq: 0, Source: sector, X: 5, Y: 5, Z: 5, PN: 1, AlienID: 2, AlienName: "Two",
+				Name: "Outpost", Kind: "colony", EconBase: 7, HasEconBase: true},
+			{SpeciesID: 1, Turn: 2, Seq: 1, Source: sector, X: 5, Y: 5, Z: 5, PN: 2, AlienID: 2, AlienName: "Two",
+				Name: "Bunker", Kind: "colony", EconBase: 20, HasEconBase: true, Shared: true, PDs: 4, Shipyards: 1, Hidden: true},
+			{SpeciesID: 1, Turn: 2, Seq: 4, Source: telescope, X: 9, Y: 9, Z: 9, PN: 1, AlienID: 2, AlienName: "Two",
+				Name: "Other", Kind: "home", EconBase: 130, HasEconBase: true},
+			{SpeciesID: 1, Turn: 1, Seq: 0, Source: sector, X: 5, Y: 5, Z: 5, PN: 1, AlienID: 2, AlienName: "Two",
+				Name: "Earlier", Kind: "colony"},
+		},
+		ships: []model.AlienShipSeen{
+			{SpeciesID: 1, Turn: 2, Seq: 2, Source: sector, X: 5, Y: 5, Z: 5, AlienID: 2, AlienName: "Two", Name: "Scout",
+				Designation: "CS Scout (A3,O1)", Class: model.CS, Tonnage: 6, Status: model.InOrbit, PN: 1, Age: 3, AgeKnown: true},
+			{SpeciesID: 1, Turn: 2, Seq: 3, Source: sector, X: 5, Y: 5, Z: 5, AlienID: 2, Distorted: true, DistortedNo: 54,
+				Designation: "TR4 ??? (D)", Class: model.TR, Tonnage: 4, ShipType: model.SubLight, Status: model.InDeepSpace, Age: 5},
+			{SpeciesID: 1, Turn: 2, Seq: 5, Source: telescope, X: 9, Y: 9, Z: 9, AlienID: 2, AlienName: "Two", Name: "Eye",
+				Designation: "BAS Eye (A2,O1,30000 tons)", Class: model.BA, Tonnage: 3, ShipType: model.Starbase, Status: model.InOrbit,
+				PN: 1, Age: 2, AgeKnown: true, GTs: 6},
+		},
+		notices: []model.TelescopeNotice{{SpeciesID: 1, Turn: 2, ShipName: "CS Scout", X: 9, Y: 9, Z: 9}},
 	}
-	runWith := func(species int, src string) (string, error) {
-		h := script.New(game, load, species)
+	runWith := func(species int, kp *memKnowledge, src string) (string, error) {
+		h := script.New(game, func(_ context.Context, turn int) (*model.World, error) { return testWorld(turn), nil }, species)
+		h.SetKnowledge(kp)
 		var out bytes.Buffer
 		h.SetOutput(&out)
 		err := h.Run(t.Context(), "test.star", src, nil)
@@ -955,33 +975,44 @@ s = emdar.sightings()
 print([(x.x, x.y, x.z) for x in s])
 sec = s[0]
 print([(c.species, c.species_name, c.name, c.pn, c.kind, c.econ_base, c.pds, c.shipyards, c.hidden) for c in sec.colonies])
-print([(sh.species, sh.species_name, sh.distorted, sh.name, sh.designation, sh.sublight, sh.pn, sh.status, sh.age) for sh in sec.ships])
+print([(sh.species, sh.species_name, sh.distorted, sh.name, sh.designation, sh.sublight, sh.pn, sh.status, sh.age, sh.gts) for sh in sec.ships])
+print([[c.name for c in x.colonies] for x in emdar.sightings(as_of = 1)])
+t = emdar.telescope()[0]
+print((t.x, t.y, t.z), [(c.species, c.name, c.kind, c.econ_base, c.pds, c.hidden) for c in t.colonies], [(sh.name, sh.designation, sh.gts) for sh in t.ships])
+print([(n.ship, n.x, n.y, n.z) for n in emdar.telescope_notices()], emdar.telescope_notices(as_of = 1))
 `
-	got, err := runWith(1, src)
-	if err != nil {
-		t.Fatalf("species 1 sightings failed: %v", err)
-	}
-	want := lines(
+	unmet := lines(
 		`[(5, 5, 5)]`,
-		`[(2, "Two", "Outpost", 1, "colony", 7, None, None, False), (2, "Two", "Bunker", 2, "colony", 20, 4, 1, True)]`,
-		fmt.Sprintf(`[(2, "Two", False, "Scout", "CS Scout", False, 1, "in orbit", 3), (2, "Two", False, "SharedLander", "TR2 SharedLander", False, 2, "on surface", 1), (2, "Two", False, "SharedHull", "CS SharedHull", False, 2, "under construction", None), (%d, None, True, None, "TR4 ???", None, 0, "deep space", None)]`, distortedSp2),
+		`[(None, "Two", "Outpost", 1, "colony", 7, None, None, False), (None, "Two", "Bunker", 2, "colony", 20, 4, 1, True)]`,
+		`[(None, "Two", False, "Scout", "CS Scout", False, 1, "in orbit", 3, None), (54, None, True, None, "TR4 ???", None, 0, "deep space", None, None)]`,
+		`[["Earlier"]]`,
+		`(9, 9, 9) [(None, "Other", "home", 130, None, None)] [("Eye", "BAS Eye", 6)]`,
+		`[("CS Scout", 9, 9, 9)] []`,
 	)
-	if got != want {
-		t.Errorf("species 1 sightings:\ngot\n%s\nwant\n%s", got, want)
+	if got, err := runWith(1, kp, src); err != nil || got != unmet {
+		t.Errorf("species 1, species 2 not met: err %v\ngot\n%s\nwant\n%s", err, got, unmet)
 	}
 
-	// Gamemaster scope requires explicit species and returns the same sightings for species 1.
-	gmGot, err := runWith(0, `print([(x.x, len(x.colonies), len(x.ships)) for x in emdar.sightings(1)])`)
-	if err != nil {
-		t.Fatalf("gm sightings(1) failed: %v", err)
+	// Once met (as of the turn read), the alien's number shows.
+	metKP := *kp
+	metKP.contacts = []model.SpeciesContact{{SpeciesID: 1, ContactID: 2, Turn: 2, Source: model.ContactSector}}
+	met := strings.ReplaceAll(unmet, "(None, ", "(2, ")
+	if got, err := runWith(1, &metKP, src); err != nil || got != met {
+		t.Errorf("species 1, species 2 met: err %v\ngot\n%s\nwant\n%s", err, got, met)
 	}
-	if want := lines(`[(5, 2, 4)]`); gmGot != want {
-		t.Errorf("gm sightings(1): got %q, want %q", gmGot, want)
+
+	// The gamemaster sees real numbers for a species named explicitly.
+	gm := strings.ReplaceAll(src, "()", "(1)")
+	gm = strings.ReplaceAll(gm, "(as_of = 1)", "(1, as_of = 1)")
+	if got, err := runWith(0, kp, gm); err != nil || got != met {
+		t.Errorf("gm for species 1: err %v\ngot\n%s\nwant\n%s", err, got, met)
 	}
-	if _, err := runWith(0, `emdar.sightings()`); err == nil || !strings.Contains(err.Error(), "species is required in the gamemaster scope") {
-		t.Errorf("gm sightings without species: err = %v", err)
+	for _, call := range []string{"emdar.sightings()", "emdar.telescope()", "emdar.telescope_notices()"} {
+		if _, err := runWith(0, kp, call); err == nil || !strings.Contains(err.Error(), "species is required in the gamemaster scope") {
+			t.Errorf("gm %s without species: err = %v", call, err)
+		}
 	}
-	if _, err := runWith(1, `emdar.sightings(2)`); err == nil || !strings.Contains(err.Error(), "not visible to species 1") {
+	if _, err := runWith(1, kp, `emdar.sightings(2)`); err == nil || !strings.Contains(err.Error(), "not visible to species 1") {
 		t.Errorf("species 1 reading species 2 sightings: err = %v", err)
 	}
 }

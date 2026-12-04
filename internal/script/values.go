@@ -1,6 +1,8 @@
 package script
 
 import (
+	"strings"
+
 	"github.com/mdhender/emdar/internal/engine"
 	"github.com/mdhender/emdar/internal/model"
 	"go.starlark.net/starlark"
@@ -476,150 +478,111 @@ func (h *Host) scanValue(w *model.World, s *model.System, sp *model.Species, sca
 	})
 }
 
-func hasPopulatedColony(sp *model.Species, x, y, z, pn int) bool {
-	for _, np := range sp.Namplas[:sp.NumNamplas] {
-		if np.PN != 99 && np.X == x && np.Y == y && np.Z == z && np.PN == pn && np.Status&model.Populated != 0 {
-			return true
+// observationsValue groups alien observations by sector, in the order they
+// were made: a list of struct(x, y, z, colonies, ships). met says whether an
+// alien's species number may be shown.
+func observationsValue(cols []model.AlienColonySeen, ships []model.AlienShipSeen, met func(int) bool) starlark.Value {
+	type sector struct {
+		x, y, z         int
+		colonies, ships []starlark.Value
+	}
+	var sectors []*sector
+	at := func(x, y, z int) *sector {
+		if n := len(sectors); n > 0 {
+			if last := sectors[n-1]; last.x == x && last.y == y && last.z == z {
+				return last
+			}
 		}
+		sectors = append(sectors, &sector{x: x, y: y, z: z})
+		return sectors[len(sectors)-1]
 	}
-	return false
-}
-
-func alienColonyKind(np *model.Nampla) string {
-	switch {
-	case np.Status&model.MiningColony != 0:
-		return "mining"
-	case np.Status&model.ResortColony != 0:
-		return "resort"
-	case np.Status&model.HomePlanet != 0:
-		return "home"
-	case np.MiBase+np.MaBase > 0:
-		return "colony"
-	default:
-		return "planet"
+	alienNo := func(n int) starlark.Value {
+		if met(n) {
+			return starlark.MakeInt(n)
+		}
+		return starlark.None
 	}
-}
-
-func approxEconBase(miBase, maBase int) int {
-	industry := miBase + maBase
-	if industry <= 0 {
-		return 0
-	}
-	if industry < 100 {
-		return (industry + 5) / 10
-	}
-	return ((industry + 50) / 100) * 10
-}
-
-func sightingsValue(w *model.World, sp *model.Species) starlark.Value {
-	var sectors []starlark.Value
-	for _, myLoc := range w.Locations {
-		if myLoc.S != sp.ID {
+	i, j := 0, 0
+	for i < len(cols) || j < len(ships) {
+		if j == len(ships) || (i < len(cols) && cols[i].Seq < ships[j].Seq) {
+			c := cols[i]
+			i++
+			pds, shipyards, hidden := starlark.Value(starlark.None), starlark.Value(starlark.None), starlark.Value(starlark.None)
+			if c.Shared {
+				pds, shipyards = starlark.MakeInt(c.PDs), starlark.MakeInt(c.Shipyards)
+			}
+			if c.Source == model.ObservedInSector {
+				hidden = starlark.Bool(c.Hidden)
+			}
+			s := at(c.X, c.Y, c.Z)
+			s.colonies = append(s.colonies, newStruct(starlark.StringDict{
+				"species":      alienNo(c.AlienID),
+				"species_name": starlark.String(c.AlienName),
+				"name":         starlark.String(c.Name),
+				"pn":           starlark.MakeInt(c.PN),
+				"kind":         starlark.String(c.Kind),
+				"econ_base":    starlark.MakeInt(c.EconBase),
+				"pds":          pds,
+				"shipyards":    shipyards,
+				"hidden":       hidden,
+			}))
 			continue
 		}
-		var colonies []starlark.Value
-		var ships []starlark.Value
-		for _, itsLoc := range w.Locations {
-			if itsLoc.S == sp.ID {
-				continue
-			}
-			if myLoc.X != itsLoc.X || myLoc.Y != itsLoc.Y || myLoc.Z != itsLoc.Z {
-				continue
-			}
-			alien := w.SpeciesByNumber(itsLoc.S)
-			if alien == nil {
-				continue
-			}
-			for _, np := range alien.Namplas[:alien.NumNamplas] {
-				if np.PN == 99 || np.X != myLoc.X || np.Y != myLoc.Y || np.Z != myLoc.Z {
-					continue
-				}
-				if np.Status&model.Populated == 0 {
-					continue
-				}
-				shared := hasPopulatedColony(sp, np.X, np.Y, np.Z, np.PN)
-				if np.Hidden != 0 && !shared {
-					continue
-				}
-				pds := starlark.Value(starlark.None)
-				shipyards := starlark.Value(starlark.None)
-				if shared {
-					pds = starlark.MakeInt(np.ItemQuantity[model.PD])
-					shipyards = starlark.MakeInt(np.Shipyards)
-				}
-				colonies = append(colonies, newStruct(starlark.StringDict{
-					"species":      starlark.MakeInt(alien.ID),
-					"species_name": starlark.String(alien.Name),
-					"name":         starlark.String(np.Name),
-					"pn":           starlark.MakeInt(np.PN),
-					"kind":         starlark.String(alienColonyKind(np)),
-					"econ_base":    starlark.MakeInt(approxEconBase(np.MiBase, np.MaBase)),
-					"pds":          pds,
-					"shipyards":    shipyards,
-					"hidden":       starlark.Bool(np.Hidden != 0),
-				}))
-			}
-			for _, sh := range alien.Ships[:alien.NumShips] {
-				if sh.PN == 99 || sh.X != myLoc.X || sh.Y != myLoc.Y || sh.Z != myLoc.Z {
-					continue
-				}
-				shared := hasPopulatedColony(sp, sh.X, sh.Y, sh.Z, sh.PN)
-				if !shared && (sh.Status == model.OnSurface || sh.Status == model.UnderConstruction) {
-					continue
-				}
-				distorted := sh.Status != model.OnSurface && sh.ItemQuantity[model.FD] == sh.Tonnage
-				class := ""
-				if sh.Class >= 0 && sh.Class < len(model.ShipAbbr) {
-					class = model.ShipAbbr[sh.Class]
-				}
-				status, ok := shipStatus[sh.Status]
-				if !ok {
-					status = "unknown"
-				}
-				speciesNo := starlark.MakeInt(alien.ID)
-				speciesName := starlark.Value(starlark.String(alien.Name))
-				name := starlark.Value(starlark.String(sh.Name))
-				sublight := starlark.Value(starlark.Bool(sh.ShipType == model.SubLight))
-				age := starlark.Value(starlark.MakeInt(max(sh.Age, 0)))
-				if distorted {
-					speciesNo = starlark.MakeInt(engine.DistortedSpeciesNumber(w, alien.ID))
-					speciesName = starlark.None
-					name = starlark.None
-					sublight = starlark.None
-					age = starlark.None
-				} else if sh.Status == model.UnderConstruction {
-					age = starlark.None
-				}
-				pn := starlark.Value(starlark.MakeInt(sh.PN))
-				if sh.Status == model.JumpedInCombat || sh.Status == model.ForcedJump {
-					pn = starlark.None
-				}
-				ships = append(ships, newStruct(starlark.StringDict{
-					"species":      speciesNo,
-					"species_name": speciesName,
-					"distorted":    starlark.Bool(distorted),
-					"name":         name,
-					"designation":  starlark.String(engine.AlienShipDesignation(sh)),
-					"ship_class":   starlark.String(class),
-					"tonnage":      starlark.MakeInt(sh.Tonnage),
-					"sublight":     sublight,
-					"starbase":     starlark.Bool(sh.ShipType == model.Starbase),
-					"pn":           pn,
-					"status":       starlark.String(status),
-					"age":          age,
-				}))
-			}
+		sh := ships[j]
+		j++
+		class := ""
+		if sh.Class >= 0 && sh.Class < len(model.ShipAbbr) {
+			class = model.ShipAbbr[sh.Class]
 		}
-		if len(colonies) == 0 && len(ships) == 0 {
-			continue
+		status, ok := shipStatus[sh.Status]
+		if !ok {
+			status = "unknown"
 		}
-		sectors = append(sectors, newStruct(starlark.StringDict{
-			"x":        starlark.MakeInt(myLoc.X),
-			"y":        starlark.MakeInt(myLoc.Y),
-			"z":        starlark.MakeInt(myLoc.Z),
-			"colonies": starlark.NewList(colonies),
-			"ships":    starlark.NewList(ships),
+		speciesNo, speciesName := alienNo(sh.AlienID), starlark.Value(starlark.String(sh.AlienName))
+		name, sublight := starlark.Value(starlark.String(sh.Name)), starlark.Value(starlark.Bool(sh.ShipType == model.SubLight))
+		if sh.Distorted {
+			speciesNo, speciesName, name, sublight = starlark.MakeInt(sh.DistortedNo), starlark.None, starlark.None, starlark.None
+		}
+		age := starlark.Value(starlark.None)
+		if sh.AgeKnown {
+			age = starlark.MakeInt(sh.Age)
+		}
+		pn := starlark.Value(starlark.MakeInt(sh.PN))
+		if sh.Status == model.JumpedInCombat || sh.Status == model.ForcedJump {
+			pn = starlark.None
+		}
+		gts := starlark.Value(starlark.None)
+		if sh.Source == model.ObservedByTelescope && sh.ShipType == model.Starbase {
+			gts = starlark.MakeInt(sh.GTs)
+		}
+		designation := sh.Designation
+		if k := strings.LastIndex(designation, " ("); k >= 0 {
+			designation = designation[:k]
+		}
+		s := at(sh.X, sh.Y, sh.Z)
+		s.ships = append(s.ships, newStruct(starlark.StringDict{
+			"species":      speciesNo,
+			"species_name": speciesName,
+			"distorted":    starlark.Bool(sh.Distorted),
+			"name":         name,
+			"designation":  starlark.String(designation),
+			"ship_class":   starlark.String(class),
+			"tonnage":      starlark.MakeInt(sh.Tonnage),
+			"sublight":     sublight,
+			"starbase":     starlark.Bool(sh.ShipType == model.Starbase),
+			"pn":           pn,
+			"status":       starlark.String(status),
+			"age":          age,
+			"gts":          gts,
 		}))
 	}
-	return starlark.NewList(sectors)
+	out := make([]starlark.Value, len(sectors))
+	for k, s := range sectors {
+		out[k] = newStruct(starlark.StringDict{
+			"x": starlark.MakeInt(s.x), "y": starlark.MakeInt(s.y), "z": starlark.MakeInt(s.z),
+			"colonies": starlark.NewList(s.colonies),
+			"ships":    starlark.NewList(s.ships),
+		})
+	}
+	return starlark.NewList(out)
 }

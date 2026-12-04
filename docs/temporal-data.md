@@ -145,7 +145,7 @@ The schema comment sorts each one into one of four kinds:
 | Fixed          | (no `turn_no`)              | Made in turn 0 and the same at every turn | `world_system`, `world_template_planet`, `world_template_planet_gas` |
 | Dated          | `turn_no`                   | One row per change, read as of a turn | `world_galaxy`, `world_planet`, `world_planet_gas`, `world_species`, `world_species_neutral_gas`, `world_species_poison_gas`, `world_species_tech`, `world_nampla`, `world_nampla_item`, `world_ship`, `world_ship_item` |
 | Dated relation | `turn_no`, with `is_active` | A pair that holds or stops holding from a turn on | `world_species_ally`, `world_species_enemy` |
-| Of one turn    | `turn_no` is not last       | Belongs to its turn alone; not carried forward | `world_species_log`, `world_transaction`, `world_location`, `world_report`, `knowledge_system_scan`, `knowledge_planet_scan`, `knowledge_planet_scan_gas`, `knowledge_wormhole_dest`, `knowledge_system_visit`, `knowledge_species_contact` |
+| Of one turn    | `turn_no` is not last       | Belongs to its turn alone; not carried forward | `world_species_log`, `world_transaction`, `world_location`, `world_report`, `knowledge_system_scan`, `knowledge_planet_scan`, `knowledge_planet_scan_gas`, `knowledge_wormhole_dest`, `knowledge_system_visit`, `knowledge_species_contact`, `knowledge_alien_colony`, `knowledge_alien_ship`, `knowledge_telescope_notice` |
 
 The four `knowledge_*` tables record typed, turn-scoped observations disclosed to a species during a turn: system scans (with their planets and atmospheric gases) and wormhole destination disclosures.
 Each observation is keyed by `(game_id, species_id, x, y, z, turn_no, seq)` so multiple disclosures in the same turn preserve order and capture exact values at the moment of disclosure before later phases mutate the world.
@@ -165,6 +165,13 @@ The default-order and report code that marks stars visited to spread scouts out 
 It follows the visit pattern exactly: the key is `(game_id, species_id, contact_id)`, so a pair meets once, in one direction; `model.Species.Contact` is derived from the events on load; the engine sets a bit only through `World.RecordContact`; and the store refuses a world whose bits and events disagree.
 There is no `world_species_contact`.
 Alliances and enmities are the species' own declarations, not knowledge of others, and stay dated relations in `world_species_ally` and `world_species_enemy`.
+
+`knowledge_alien_colony` and `knowledge_alien_ship` record the alien colonies and ships a species observed during a turn, holding only what the observation disclosed (#21).
+`source` says how: `sector` for what the species saw at the end of the turn in a sector it occupied, recorded in `finish` right after it rebuilds the locations index, and `telescope` for a TELESCOPE order's results, recorded in post-arrival where the order rolls for each one.
+A turn's colony and ship observations share one `seq`, so the turn report renders its "Aliens at" sections from them in the original order, and the report and `emdar.sightings` cannot disagree.
+`knowledge_telescope_notice` records the notice a species gets when one of its ships detects an alien telescope: where it operated, not whose.
+Unlike scans, these are not "latest wins": a read returns the observations of the turn asked for only, because what a species no longer sees is information too.
+`alien_id` is kept for the gamemaster; a species scope shows it only once the species has met the alien.
 
 `world_message` has a `turn_no` but is keyed by message number alone.
 A message is written once, in the turn it was sent, and its number is never reused.

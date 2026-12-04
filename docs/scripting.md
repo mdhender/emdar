@@ -469,7 +469,8 @@ In the gamemaster scope, `species` is required.
 
 ### `emdar.sightings(species = None, as_of = None)`
 
-Alien colonies and ships visible to a species in sectors it occupies, as a list of `struct(x, y, z, colonies, ships)`.
+The alien colonies and ships a species saw at the end of turn `as_of` in the sectors it occupied, as a list of `struct(x, y, z, colonies, ships)`: its report's "Aliens at" sections.
+They come from the species' sighting events (`knowledge_alien_colony` and `knowledge_alien_ship`) of that turn only, so a later turn's call does not repeat them.
 Sectors with no visible alien colonies or ships are omitted.
 In a species scope, `species` defaults to the script's species.
 In the gamemaster scope, `species` is required.
@@ -478,18 +479,18 @@ Each entry in `colonies` is a visible populated alien colony (hidden colonies ar
 
 | Field | Value |
 | --- | --- |
-| `species`, `species_name` | alien species number and name |
+| `species`, `species_name` | alien species number and name; in a species scope, `species` is `None` until the species has met the alien (as of `as_of`) |
 | `name`, `pn` | colony name and planet number |
 | `kind` | `"home"`, `"mining"`, `"resort"`, `"colony"` or `"planet"` |
 | `econ_base` | rounded approximate economic base in whole units, or 0 |
 | `pds`, `shipyards` | planetary defense units and shipyards, or `None` unless sharing the planet |
-| `hidden` | boolean: whether the colony is actively hiding |
+| `hidden` | boolean: whether the colony is actively hiding; `None` from `emdar.telescope` |
 
 Each entry in `ships` is a visible alien ship (`"on surface"` and `"under construction"` ships are omitted unless the viewing species has a populated colony on the same planet):
 
 | Field | Value |
 | --- | --- |
-| `species`, `species_name` | alien species number and name; when `distorted` is true, `species` is the distorted number and `species_name` is `None` |
+| `species`, `species_name` | alien species number and name; in a species scope, `species` is `None` until the species has met the alien; when `distorted` is true, `species` is the distorted number and `species_name` is `None` |
 | `distorted` | boolean: whether field distorters mask the ship's identity |
 | `name` | ship name, or `None` when `distorted` is true |
 | `designation` | ship designation as seen by the viewer (e.g. `"TR4 ???"` when distorted) |
@@ -498,6 +499,20 @@ Each entry in `ships` is a visible alien ship (`"on surface"` and `"under constr
 | `pn` | planet number (`0` in deep space), or `None` when `status` is `"jumped in combat"` or `"forced jump"` |
 | `status` | `"under construction"`, `"on surface"`, `"in orbit"`, `"deep space"`, `"jumped in combat"` or `"forced jump"` |
 | `age` | ship age, or `None` when `distorted` is true or `status` is `"under construction"` |
+| `gts` | from `emdar.telescope`, the gravitic telescope units seen on a starbase; otherwise `None` |
+
+### `emdar.telescope(species = None, as_of = None)`
+
+What the species' TELESCOPE orders observed during turn `as_of`, in the same shape as `emdar.sightings`, grouped by the sector observed.
+The values are the ones the order printed, captured when it ran: each colony and ship passed a random roll, so they cannot be worked out again later.
+A telescope colony's `kind` is never `"planet"`, and its `pds`, `shipyards` and `hidden` are `None`; a telescope never sees ships that are fully field-distorted, landed or under construction.
+`species` works as in `emdar.sightings`.
+
+### `emdar.telescope_notices(species = None, as_of = None)`
+
+The notices the species was given during turn `as_of` that one of its ships detected an alien gravitic telescope: a list of `struct(ship, x, y, z)`, where `ship` is the ship's name as the notice gives it and `x y z` is where the telescope operated.
+A notice does not say whose telescope it was.
+`species` works as in `emdar.sightings`.
 
 ## Explanation
 
