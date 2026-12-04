@@ -190,8 +190,11 @@ sc = emdar.scan(sp.home.x, sp.home.y, sp.home.z, as_of = 1)
 if sc.scanned_turn != 0:
     fail("expected scanned_turn 0, got %s" % (sc.scanned_turn,))
 hp = [p for p in sc.planets if p.pn == sp.home.pn][0]
-if hp.econ_efficiency != 0:
-    fail("stale scan leaked turn 1 econ_efficiency: %d" % (hp.econ_efficiency,))
+if hp.econ_efficiency == 0:
+    fail("expected as_of turn 1 econ_efficiency > 0 for own populated home planet")
+other = [p for p in sc.planets if p.pn != sp.home.pn][0]
+if other.econ_efficiency != None:
+    fail("uncolonized planet leaked econ_efficiency: %s" % (other.econ_efficiency,))
 `)
 	cli("script", "--game", "gamma", "--species", "1", checkStale)
 

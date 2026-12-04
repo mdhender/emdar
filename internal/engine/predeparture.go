@@ -1110,15 +1110,63 @@ func (p *orderPhase) scan(e orders.Entry) {
 	if p.inTransit(e, sh, "Ship is still under construction.") {
 		return
 	}
+	var star *model.System
 	for _, s := range p.w.Systems {
 		if s.X == sh.X && s.Y == sh.Y && s.Z == sh.Z {
+			star = s
 			s.RecordScan(p.sp.ID, p.w.Galaxy.TurnNumber+1)
 			break
 		}
 	}
 	p.direct("\nScan done by " + shipNameTruncated(sh) + ":\n\n")
-	p.direct(scanReport(p.w, p.sp, sh.X, sh.Y, sh.Z))
+	if star == nil {
+		p.direct(fmt.Sprintf("Scan Report: There is no star system at x = %d, y = %d, z = %d.\n", sh.X, sh.Y, sh.Z))
+	} else {
+		ev := recordSystemScan(p.w, p.sp.ID, p.w.Galaxy.TurnNumber+1, star)
+		p.direct(scanReportFromEvent(star, p.sp, ev))
+	}
 	p.direct("\n")
+}
+
+// snapshotSystemScan captures a star system's scan-observable attributes into
+// a SystemScan event without mutating the world.
+func snapshotSystemScan(speciesID, turn, seq int, star *model.System) model.SystemScan {
+	ev := model.SystemScan{
+		SpeciesID:  speciesID,
+		X:          star.X,
+		Y:          star.Y,
+		Z:          star.Z,
+		Turn:       turn,
+		Seq:        seq,
+		NumPlanets: len(star.Planets),
+		WormHere:   star.WormHere,
+		Planets:    make([]model.PlanetScan, len(star.Planets)),
+	}
+	for i, pl := range star.Planets {
+		orbit := pl.Orbit
+		if orbit == 0 {
+			orbit = i + 1
+		}
+		ev.Planets[i] = model.PlanetScan{
+			Orbit:            orbit,
+			Diameter:         pl.Diameter,
+			Gravity:          pl.Gravity,
+			TemperatureClass: pl.TemperatureClass,
+			PressureClass:    pl.PressureClass,
+			MiningDifficulty: pl.MiningDifficulty,
+			Gas:              pl.Gas,
+			GasPercent:       pl.GasPercent,
+		}
+	}
+	return ev
+}
+
+// recordSystemScan captures a scan observation of star for speciesID on turn
+// and appends it to w.SystemScans.
+func recordSystemScan(w *model.World, speciesID, turn int, star *model.System) model.SystemScan {
+	ev := snapshotSystemScan(speciesID, turn, len(w.SystemScans), star)
+	w.SystemScans = append(w.SystemScans, ev)
+	return ev
 }
 
 // The star type, color and size letters of a scan report.
@@ -1142,26 +1190,34 @@ func scanReport(w *model.World, sp *model.Species, x, y, z int) string {
 	if star == nil {
 		return fmt.Sprintf("Scan Report: There is no star system at x = %d, y = %d, z = %d.\n", x, y, z)
 	}
+	ev := snapshotSystemScan(sp.ID, w.Galaxy.TurnNumber, 0, star)
+	return scanReportFromEvent(star, sp, ev)
+}
+
+// scanReportFromEvent formats a scan report directly from an emitted
+// SystemScan observation so the event log and stored observation cannot
+// disagree.
+func scanReportFromEvent(star *model.System, sp *model.Species, ev model.SystemScan) string {
 	var b strings.Builder
-	fmt.Fprintf(&b, "Coordinates:\tx = %d\ty = %d\tz = %d", x, y, z)
+	fmt.Fprintf(&b, "Coordinates:\tx = %d\ty = %d\tz = %d", ev.X, ev.Y, ev.Z)
 	fmt.Fprintf(&b, "\tstellar type = %c%c%c", starTypeChars[star.Type], starColorChars[star.Color], starSizeChars[star.Size])
-	fmt.Fprintf(&b, "   %d planets.\n\n", len(star.Planets))
-	if star.WormHere {
+	fmt.Fprintf(&b, "   %d planets.\n\n", ev.NumPlanets)
+	if ev.WormHere {
 		b.WriteString("This star system is the terminus of a natural wormhole.\n\n")
 	}
 	b.WriteString("               Temp  Press Mining\n")
 	b.WriteString("  #  Dia  Grav Class Class  Diff  LSN  Atmosphere\n")
 	b.WriteString(" ---------------------------------------------------------------------\n")
-	if len(star.Planets) == 0 {
+	if ev.NumPlanets == 0 {
 		b.WriteString("\n\tThis star is a nova remnant. Any planets it may have once\n")
 		b.WriteString("\thad have been blown away.\n\n")
 		return b.String()
 	}
 	home := sp.HomePlanet()
-	for i, pl := range star.Planets {
+	for i, pl := range ev.Planets {
 		fmt.Fprintf(&b, "  %d  %3d  %d.%02d  %2d    %2d    %d.%02d %4d  ",
 			i+1, pl.Diameter, pl.Gravity/100, pl.Gravity%100, pl.TemperatureClass, pl.PressureClass,
-			pl.MiningDifficulty/100, pl.MiningDifficulty%100, lifeSupportNeeded(sp, home, pl))
+			pl.MiningDifficulty/100, pl.MiningDifficulty%100, lifeSupportNeeded(sp, home, pl.Planet()))
 		gases := 0
 		for n := 0; n < 4; n++ {
 			if pl.GasPercent[n] > 0 {

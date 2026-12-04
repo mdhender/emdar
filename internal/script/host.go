@@ -52,16 +52,25 @@ type Game struct {
 // world it is given.
 type Loader func(ctx context.Context, turn int) (*model.World, error)
 
+// KnowledgeProvider supplies species-scoped scan and wormhole observations as
+// of a turn without exposing other species' or omniscient world state.
+type KnowledgeProvider interface {
+	LatestSystemScan(ctx context.Context, speciesNo, x, y, z, turn int) (model.SystemScan, bool, error)
+	LatestSystemScans(ctx context.Context, speciesNo, turn int) ([]model.SystemScan, error)
+	LatestWormholeDests(ctx context.Context, speciesNo, turn int) ([]model.WormholeDest, error)
+}
+
 // Host runs scripts against one game under a fixed scope: the gamemaster
 // (species 0), who sees everything, or one species, which sees only its own
 // species, colonies and ships, and the systems it has scanned, and only as
 // of released turns.
 type Host struct {
-	game     Game
-	load     Loader
-	species  int
-	out      io.Writer
-	maxSteps uint64
+	game      Game
+	load      Loader
+	knowledge KnowledgeProvider
+	species   int
+	out       io.Writer
+	maxSteps  uint64
 
 	ctx    context.Context
 	worlds map[int]*model.World
@@ -72,6 +81,10 @@ type Host struct {
 func New(game Game, load Loader, species int) *Host {
 	return &Host{game: game, load: load, species: species, out: os.Stdout, maxSteps: DefaultMaxSteps}
 }
+
+// SetKnowledge configures the species-scoped knowledge-event provider used by
+// emdar.scan, emdar.scans, and emdar.systems in species scope.
+func (h *Host) SetKnowledge(kp KnowledgeProvider) { h.knowledge = kp }
 
 // SetOutput redirects what the script prints to w.
 func (h *Host) SetOutput(w io.Writer) { h.out = w }
@@ -355,13 +368,42 @@ func (h *Host) systems(_ *starlark.Thread, fn *starlark.Builtin, args starlark.T
 	if err := starlark.UnpackArgs(fn.Name(), args, kwargs, "as_of?", &asOf); err != nil {
 		return nil, err
 	}
-	w, _, err := h.world(fn.Name(), asOf)
+	w, turn, err := h.world(fn.Name(), asOf)
 	if err != nil {
 		return nil, err
 	}
+	if h.species == 0 {
+		out := make([]starlark.Value, len(w.Systems))
+		for i, s := range w.Systems {
+			out[i] = h.systemValue(w, s)
+		}
+		return starlark.NewList(out), nil
+	}
+	if h.knowledge == nil {
+		return nil, fmt.Errorf("%s: no knowledge provider configured for species scope", fn.Name())
+	}
+	scans, err := h.knowledge.LatestSystemScans(h.ctx, h.species, turn)
+	if err != nil {
+		return nil, fmt.Errorf("%s: load scans for turn %d: %w", fn.Name(), turn, err)
+	}
+	scansByCoord := make(map[[3]int]model.SystemScan, len(scans))
+	for _, sc := range scans {
+		scansByCoord[[3]int{sc.X, sc.Y, sc.Z}] = sc
+	}
+	whs, err := h.knowledge.LatestWormholeDests(h.ctx, h.species, turn)
+	if err != nil {
+		return nil, fmt.Errorf("%s: load wormholes for turn %d: %w", fn.Name(), turn, err)
+	}
+	wormholesByCoord := make(map[[3]int]model.WormholeDest, len(whs))
+	for _, wh := range whs {
+		wormholesByCoord[[3]int{wh.X, wh.Y, wh.Z}] = wh
+	}
 	out := make([]starlark.Value, len(w.Systems))
 	for i, s := range w.Systems {
-		out[i] = h.systemValue(w, s)
+		coord := [3]int{s.X, s.Y, s.Z}
+		sc, hasScan := scansByCoord[coord]
+		wh, hasWH := wormholesByCoord[coord]
+		out[i] = h.speciesSystemValue(s, sc, hasScan, wh, hasWH)
 	}
 	return starlark.NewList(out), nil
 }
@@ -373,7 +415,7 @@ func (h *Host) scan(_ *starlark.Thread, fn *starlark.Builtin, args starlark.Tupl
 	if err := starlark.UnpackArgs(fn.Name(), args, kwargs, "x", &x, "y", &y, "z", &z, "species?", &species, "as_of?", &asOf); err != nil {
 		return nil, err
 	}
-	w, _, err := h.world(fn.Name(), asOf)
+	w, turn, err := h.world(fn.Name(), asOf)
 	if err != nil {
 		return nil, err
 	}
@@ -390,27 +432,26 @@ func (h *Host) scan(_ *starlark.Thread, fn *starlark.Builtin, args starlark.Tupl
 	if sys == nil {
 		return nil, fmt.Errorf("%s: there is no star system at %d %d %d", fn.Name(), x, y, z)
 	}
-	scanSys := sys
-	scannedTurn := starlark.Value(starlark.None)
 	if h.species != 0 {
-		turn, ok := sys.LastScanned(h.species)
+		if h.knowledge == nil {
+			return nil, fmt.Errorf("%s: no knowledge provider configured for species scope", fn.Name())
+		}
+		ev, ok, err := h.knowledge.LatestSystemScan(h.ctx, h.species, x, y, z, turn)
+		if err != nil {
+			return nil, fmt.Errorf("%s: load scan for turn %d: %w", fn.Name(), turn, err)
+		}
 		if !ok {
 			return nil, fmt.Errorf("%s: species %d has not scanned the system at %d %d %d", fn.Name(), h.species, x, y, z)
 		}
-		sw, err := h.loadWorld(fn.Name(), turn)
-		if err != nil {
-			return nil, err
-		}
-		if s := findSystem(sw, x, y, z); s != nil {
-			scanSys = s
-		}
-		scannedTurn = starlark.MakeInt(turn)
-	} else if sp != nil {
-		if turn, ok := sys.LastScanned(sp.ID); ok {
-			scannedTurn = starlark.MakeInt(turn)
+		return speciesScanValue(sys, sp, ev), nil
+	}
+	scannedTurn := starlark.Value(starlark.None)
+	if sp != nil {
+		if t, ok := sys.LastScanned(sp.ID); ok {
+			scannedTurn = starlark.MakeInt(t)
 		}
 	}
-	return h.scanValue(w, scanSys, sp, scannedTurn), nil
+	return h.scanValue(w, sys, sp, scannedTurn), nil
 }
 
 // scans returns the scan of every system a species has scanned: for the
@@ -420,7 +461,7 @@ func (h *Host) scans(_ *starlark.Thread, fn *starlark.Builtin, args starlark.Tup
 	if err := starlark.UnpackArgs(fn.Name(), args, kwargs, "species?", &species, "as_of?", &asOf); err != nil {
 		return nil, err
 	}
-	w, _, err := h.world(fn.Name(), asOf)
+	w, turn, err := h.world(fn.Name(), asOf)
 	if err != nil {
 		return nil, err
 	}
@@ -433,27 +474,32 @@ func (h *Host) scans(_ *starlark.Thread, fn *starlark.Builtin, args starlark.Tup
 	case h.species != 0:
 		sp = w.SpeciesByNumber(h.species)
 	}
+	if h.species != 0 {
+		if h.knowledge == nil {
+			return nil, fmt.Errorf("%s: no knowledge provider configured for species scope", fn.Name())
+		}
+		events, err := h.knowledge.LatestSystemScans(h.ctx, h.species, turn)
+		if err != nil {
+			return nil, fmt.Errorf("%s: load scans for turn %d: %w", fn.Name(), turn, err)
+		}
+		out := make([]starlark.Value, 0, len(events))
+		for _, ev := range events {
+			sys := findSystem(w, ev.X, ev.Y, ev.Z)
+			out = append(out, speciesScanValue(sys, sp, ev))
+		}
+		return starlark.NewList(out), nil
+	}
 	var out []starlark.Value
 	for _, s := range w.Systems {
-		scanSys := s
 		scannedTurn := starlark.Value(starlark.None)
 		if sp != nil {
-			turn, ok := s.LastScanned(sp.ID)
+			t, ok := s.LastScanned(sp.ID)
 			if !ok {
 				continue
 			}
-			scannedTurn = starlark.MakeInt(turn)
-			if h.species != 0 {
-				sw, err := h.loadWorld(fn.Name(), turn)
-				if err != nil {
-					return nil, err
-				}
-				if ss := findSystem(sw, s.X, s.Y, s.Z); ss != nil {
-					scanSys = ss
-				}
-			}
+			scannedTurn = starlark.MakeInt(t)
 		}
-		out = append(out, h.scanValue(w, scanSys, sp, scannedTurn))
+		out = append(out, h.scanValue(w, s, sp, scannedTurn))
 	}
 	return starlark.NewList(out), nil
 }

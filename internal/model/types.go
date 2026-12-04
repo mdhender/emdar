@@ -155,6 +155,54 @@ type Transaction struct {
 	Name3            string
 }
 
+// PlanetScan is one planet's observed attributes at the moment of a scan.
+type PlanetScan struct {
+	Orbit            int
+	Diameter         int
+	Gravity          int
+	TemperatureClass int
+	PressureClass    int
+	MiningDifficulty int
+	Gas              [4]int
+	GasPercent       [4]int
+}
+
+// Planet returns a Planet populated with the observed attributes of ps,
+// suitable for derived calculations such as life support needed.
+func (ps PlanetScan) Planet() *Planet {
+	return &Planet{
+		Orbit:            ps.Orbit,
+		Diameter:         ps.Diameter,
+		Gravity:          ps.Gravity,
+		TemperatureClass: ps.TemperatureClass,
+		PressureClass:    ps.PressureClass,
+		MiningDifficulty: ps.MiningDifficulty,
+		Gas:              ps.Gas,
+		GasPercent:       ps.GasPercent,
+	}
+}
+
+// SystemScan is one system scan observation disclosed to a species on a turn.
+type SystemScan struct {
+	SpeciesID  int // 1-based species number
+	X, Y, Z    int
+	Turn       int // turn_no when disclosed
+	Seq        int // per-turn sequence number
+	NumPlanets int
+	WormHere   bool
+	Planets    []PlanetScan
+}
+
+// WormholeDest is a wormhole destination disclosed when a species traverses
+// a natural wormhole on a turn.
+type WormholeDest struct {
+	SpeciesID           int // 1-based species number
+	X, Y, Z             int
+	Turn                int // turn_no when disclosed
+	Seq                 int // per-turn sequence number
+	DestX, DestY, DestZ int
+}
+
 // World is the complete game state assembled in memory for rendering.
 type World struct {
 	Galaxy    Galaxy
@@ -164,6 +212,11 @@ type World struct {
 	// Transactions are the interspecies transactions (fhc's
 	// interspecies.dat).
 	Transactions []Transaction
+	// SystemScans are the scan observations disclosed during the current turn.
+	SystemScans []SystemScan
+	// WormholeDests are the wormhole destination disclosures recorded during
+	// the current turn.
+	WormholeDests []WormholeDest
 	// Messages holds the text of the messages species have sent, keyed by
 	// the message number their MessageToSpecies transaction carries (fhc's
 	// m<number>.msg files, which it never deletes). A new message must not

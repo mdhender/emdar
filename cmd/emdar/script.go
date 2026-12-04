@@ -54,7 +54,9 @@ func newScriptCmd(parent *ff.FlagSet, dbPath *string) *ff.Command {
 			if len(scriptArgs) > 0 && scriptArgs[0] == "--" {
 				scriptArgs = scriptArgs[1:]
 			}
-			return script.New(game, load, *species).Run(ctx, args[0], nil, scriptArgs)
+			h := script.New(game, load, *species)
+			h.SetKnowledge(d.KnowledgeStore(g.ID))
+			return h.Run(ctx, args[0], nil, scriptArgs)
 		},
 	}
 }

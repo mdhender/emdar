@@ -432,7 +432,8 @@ Every star system.
 ### `emdar.scan(x, y, z, species = None, as_of = None)`
 
 The system at `x y z`: `struct(x, y, z, star, scanned_turn, planets)`.
-In a species scope, `species` defaults to the script's species, `scanned_turn` is the turn (`<= as_of`) when that species last scanned the system, and `planets` come from that turn's snapshot.
+In a species scope, `species` defaults to the script's species, `scanned_turn` is the turn (`<= as_of`) when that species last scanned the system, and physical planet fields come from the exact observation recorded at that scan (even if later phases on the same turn mutated the planet).
+`named` and `econ_efficiency` are joined from the species' own `as_of` colony state, so colonizing a previously scanned planet reports its current `named` entry and `econ_efficiency` without altering the earlier scan's physical attributes.
 In the gamemaster scope, `planets` come from `as_of`, and `scanned_turn` is the turn the given `species` last scanned the system (or `None` if no species is given or it has not scanned the system).
 
 | Planet field | Value |

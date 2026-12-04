@@ -279,6 +279,101 @@ func visitors(w *model.World, s *model.System) []int {
 	return out
 }
 
+func (h *Host) speciesSystemValue(s *model.System, sc model.SystemScan, hasScan bool, wh model.WormholeDest, hasWH bool) starlark.Value {
+	planets := starlark.Value(starlark.None)
+	if hasScan {
+		planets = starlark.MakeInt(sc.NumPlanets)
+	}
+	wormhole := starlark.Value(starlark.None)
+	switch {
+	case hasWH:
+		wormhole = newStruct(starlark.StringDict{
+			"x": starlark.MakeInt(wh.DestX), "y": starlark.MakeInt(wh.DestY), "z": starlark.MakeInt(wh.DestZ),
+		})
+	case hasScan && sc.WormHere:
+		wormhole = newStruct(starlark.StringDict{
+			"x": starlark.None, "y": starlark.None, "z": starlark.None,
+		})
+	}
+	return newStruct(starlark.StringDict{
+		"x":           starlark.MakeInt(s.X),
+		"y":           starlark.MakeInt(s.Y),
+		"z":           starlark.MakeInt(s.Z),
+		"star":        starlark.String(engine.StellarType(s)),
+		"planets":     planets,
+		"home_system": starlark.None,
+		"visited_by":  starlark.None,
+		"visited":     starlark.Bool(model.ContactBit(s.VisitedBy, h.species-1)),
+		"wormhole":    wormhole,
+	})
+}
+
+// speciesScanValue builds a species-scoped scan struct from a recorded
+// SystemScan observation, joining named planets and econ_efficiency from the
+// species' own as_of colony state.
+func speciesScanValue(sys *model.System, sp *model.Species, ev model.SystemScan) starlark.Value {
+	var home *model.Planet
+	if sp != nil {
+		home = sp.HomePlanet()
+	}
+	starType := ""
+	if sys != nil {
+		starType = engine.StellarType(sys)
+	}
+	planets := make([]starlark.Value, len(ev.Planets))
+	for i, ps := range ev.Planets {
+		pn := ps.Orbit
+		var gases []starlark.Value
+		for j, g := range ps.Gas {
+			if g != 0 && ps.GasPercent[j] != 0 {
+				gases = append(gases, newStruct(starlark.StringDict{
+					"gas": gasName(g), "percent": starlark.MakeInt(ps.GasPercent[j]),
+				}))
+			}
+		}
+		lsn := starlark.Value(starlark.None)
+		if sp != nil {
+			lsn = starlark.MakeInt(engine.LifeSupportNeeded(sp, home, ps.Planet()))
+		}
+		var named []starlark.Value
+		econEff := starlark.Value(starlark.None)
+		if sp != nil {
+			for _, np := range sp.Namplas[:sp.NumNamplas] {
+				if np.PN == pn && np.X == ev.X && np.Y == ev.Y && np.Z == ev.Z {
+					if np.Status&model.Populated != 0 && np.Planet != nil {
+						econEff = starlark.MakeInt(np.Planet.EconEfficiency)
+					}
+					named = append(named, newStruct(starlark.StringDict{
+						"species": starlark.MakeInt(sp.ID),
+						"name":    starlark.String(np.Name),
+						"kind":    starlark.String(colonyKind(np.Status)),
+					}))
+				}
+			}
+		}
+		planets[i] = newStruct(starlark.StringDict{
+			"pn":                starlark.MakeInt(pn),
+			"diameter":          starlark.MakeInt(ps.Diameter),
+			"gravity":           starlark.MakeInt(ps.Gravity),
+			"temperature_class": starlark.MakeInt(ps.TemperatureClass),
+			"pressure_class":    starlark.MakeInt(ps.PressureClass),
+			"mining_difficulty": starlark.MakeInt(ps.MiningDifficulty),
+			"econ_efficiency":   econEff,
+			"gases":             starlark.NewList(gases),
+			"lsn":               lsn,
+			"named":             starlark.NewList(named),
+		})
+	}
+	return newStruct(starlark.StringDict{
+		"x":            starlark.MakeInt(ev.X),
+		"y":            starlark.MakeInt(ev.Y),
+		"z":            starlark.MakeInt(ev.Z),
+		"star":         starlark.String(starType),
+		"scanned_turn": starlark.MakeInt(ev.Turn),
+		"planets":      starlark.NewList(planets),
+	})
+}
+
 func (h *Host) systemValue(w *model.World, s *model.System) starlark.Value {
 	planets := starlark.Value(starlark.None)
 	if h.species == 0 || model.ContactBit(s.ScannedBy, h.species-1) {

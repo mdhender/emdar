@@ -735,7 +735,8 @@ func createSpecies(d dice, w *model.World, c *config.SpeciesConfig, radius int) 
 
 	// The first turn's log starts with a scan of the home system.
 	sp.Logf("\nScan of home star system for SP %s:\n\n", sp.Name)
-	sp.Log = append(sp.Log, scanReport(w, sp, home.X, home.Y, home.Z)...)
+	ev := recordSystemScan(w, number, w.Galaxy.TurnNumber, home)
+	sp.Log = append(sp.Log, scanReportFromEvent(home, sp, ev)...)
 	return sp, nil
 }
 

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 
@@ -74,6 +75,120 @@ func testWorld(turn int) *model.World {
 // game is a game with turns 0 to 2 released and turn 3 open.
 var game = script.Game{ID: 7, Name: "test", Seed: 42, OpenTurn: 3, HasOpenTurn: true, ReleasedTurn: 2, HasReleasedTurn: true}
 
+// memKnowledge is an in-memory KnowledgeProvider for unit tests.
+type memKnowledge struct {
+	scans     []model.SystemScan
+	wormholes []model.WormholeDest
+}
+
+func (k *memKnowledge) LatestSystemScan(_ context.Context, speciesNo, x, y, z, turn int) (model.SystemScan, bool, error) {
+	var best model.SystemScan
+	found := false
+	for _, sc := range k.scans {
+		if sc.SpeciesID != speciesNo || sc.X != x || sc.Y != y || sc.Z != z || sc.Turn > turn {
+			continue
+		}
+		if !found || sc.Turn > best.Turn || (sc.Turn == best.Turn && sc.Seq > best.Seq) {
+			best = sc
+			found = true
+		}
+	}
+	return best, found, nil
+}
+
+func (k *memKnowledge) LatestSystemScans(_ context.Context, speciesNo, turn int) ([]model.SystemScan, error) {
+	byCoord := map[[3]int]model.SystemScan{}
+	for _, sc := range k.scans {
+		if sc.SpeciesID != speciesNo || sc.Turn > turn {
+			continue
+		}
+		coord := [3]int{sc.X, sc.Y, sc.Z}
+		if cur, ok := byCoord[coord]; !ok || sc.Turn > cur.Turn || (sc.Turn == cur.Turn && sc.Seq > cur.Seq) {
+			byCoord[coord] = sc
+		}
+	}
+	out := make([]model.SystemScan, 0, len(byCoord))
+	for _, sc := range byCoord {
+		out = append(out, sc)
+	}
+	slices.SortFunc(out, func(a, b model.SystemScan) int {
+		if a.X != b.X {
+			return a.X - b.X
+		}
+		if a.Y != b.Y {
+			return a.Y - b.Y
+		}
+		return a.Z - b.Z
+	})
+	return out, nil
+}
+
+func (k *memKnowledge) LatestWormholeDests(_ context.Context, speciesNo, turn int) ([]model.WormholeDest, error) {
+	byCoord := map[[3]int]model.WormholeDest{}
+	for _, wh := range k.wormholes {
+		if wh.SpeciesID != speciesNo || wh.Turn > turn {
+			continue
+		}
+		coord := [3]int{wh.X, wh.Y, wh.Z}
+		if cur, ok := byCoord[coord]; !ok || wh.Turn > cur.Turn || (wh.Turn == cur.Turn && wh.Seq > cur.Seq) {
+			byCoord[coord] = wh
+		}
+	}
+	out := make([]model.WormholeDest, 0, len(byCoord))
+	for _, wh := range byCoord {
+		out = append(out, wh)
+	}
+	slices.SortFunc(out, func(a, b model.WormholeDest) int {
+		if a.X != b.X {
+			return a.X - b.X
+		}
+		if a.Y != b.Y {
+			return a.Y - b.Y
+		}
+		return a.Z - b.Z
+	})
+	return out, nil
+}
+
+func scanEventFromSystem(speciesNo, turn, seq int, s *model.System) model.SystemScan {
+	ev := model.SystemScan{
+		SpeciesID:  speciesNo,
+		X:          s.X,
+		Y:          s.Y,
+		Z:          s.Z,
+		Turn:       turn,
+		Seq:        seq,
+		NumPlanets: len(s.Planets),
+		WormHere:   s.WormHere,
+		Planets:    make([]model.PlanetScan, len(s.Planets)),
+	}
+	for i, p := range s.Planets {
+		ev.Planets[i] = model.PlanetScan{
+			Orbit:            p.Orbit,
+			Diameter:         p.Diameter,
+			Gravity:          p.Gravity,
+			TemperatureClass: p.TemperatureClass,
+			PressureClass:    p.PressureClass,
+			MiningDifficulty: p.MiningDifficulty,
+			Gas:              p.Gas,
+			GasPercent:       p.GasPercent,
+		}
+	}
+	return ev
+}
+
+// testKnowledge returns the turn-0 scan observations matching testWorld(0).
+func testKnowledge() *memKnowledge {
+	w0 := testWorld(0)
+	return &memKnowledge{
+		scans: []model.SystemScan{
+			scanEventFromSystem(1, 0, 0, w0.Systems[0]),
+			scanEventFromSystem(1, 0, 1, w0.Systems[1]),
+			scanEventFromSystem(2, 0, 2, w0.Systems[2]),
+		},
+	}
+}
+
 // run runs src in the given scope and returns what it printed, or the error.
 func run(t *testing.T, species int, src string, args ...string) (string, error) {
 	t.Helper()
@@ -86,6 +201,7 @@ func run(t *testing.T, species int, src string, args ...string) (string, error) 
 		return testWorld(turn), nil
 	}
 	h := script.New(game, load, species)
+	h.SetKnowledge(testKnowledge())
 	var out bytes.Buffer
 	h.SetOutput(&out)
 	err := h.Run(t.Context(), "test.star", src, args)
@@ -286,8 +402,17 @@ func TestVisitedWithoutScan(t *testing.T) {
 		model.SetSpeciesBit(&home2.VisitedBy, 1)
 		return w, nil
 	}
+	w0, _ := load(t.Context(), 0)
+	kp := &memKnowledge{
+		scans: []model.SystemScan{
+			scanEventFromSystem(1, 0, 0, w0.Systems[0]),
+			scanEventFromSystem(1, 0, 1, w0.Systems[1]),
+			scanEventFromSystem(2, 0, 2, w0.Systems[2]),
+		},
+	}
 	runWith := func(species int, src string) (string, error) {
 		h := script.New(game, load, species)
+		h.SetKnowledge(kp)
 		var out bytes.Buffer
 		h.SetOutput(&out)
 		err := h.Run(t.Context(), "test.star", src, nil)
@@ -337,9 +462,21 @@ func TestWormholeDestinationMasking(t *testing.T) {
 		model.SetSpeciesBit(&far.WormholeUsedBy, 1)
 		return w, nil
 	}
+	w0, _ := load(t.Context(), 0)
+	kp := &memKnowledge{
+		scans: []model.SystemScan{
+			scanEventFromSystem(1, 0, 0, w0.Systems[0]),
+			scanEventFromSystem(1, 0, 1, w0.Systems[1]),
+			scanEventFromSystem(2, 0, 2, w0.Systems[2]),
+		},
+		wormholes: []model.WormholeDest{
+			{SpeciesID: 1, X: 5, Y: 5, Z: 5, Turn: 0, Seq: 0, DestX: 1, DestY: 1, DestZ: 1},
+		},
+	}
 	runWith := func(species int, src string) string {
 		t.Helper()
 		h := script.New(game, load, species)
+		h.SetKnowledge(kp)
 		var out bytes.Buffer
 		h.SetOutput(&out)
 		if err := h.Run(t.Context(), "test.star", src, nil); err != nil {
@@ -388,8 +525,25 @@ func TestStaleScan(t *testing.T) {
 		}
 		return w, nil
 	}
+	w0, _ := load(t.Context(), 0)
+	w1, _ := load(t.Context(), 1)
+	w3, _ := load(t.Context(), 3)
+	kp := &memKnowledge{
+		scans: []model.SystemScan{
+			scanEventFromSystem(1, 0, 0, w0.Systems[0]),
+			scanEventFromSystem(1, 1, 0, w1.Systems[1]),
+			scanEventFromSystem(1, 3, 0, w3.Systems[1]),
+		},
+	}
+	var loadedTurns []int
+	countingLoad := func(ctx context.Context, turn int) (*model.World, error) {
+		loadedTurns = append(loadedTurns, turn)
+		return load(ctx, turn)
+	}
 	runWith := func(species int, src string) (string, error) {
-		h := script.New(g, load, species)
+		loadedTurns = nil
+		h := script.New(g, countingLoad, species)
+		h.SetKnowledge(kp)
 		var out bytes.Buffer
 		h.SetOutput(&out)
 		err := h.Run(t.Context(), "test.star", src, nil)
@@ -402,8 +556,9 @@ func TestStaleScan(t *testing.T) {
 	}
 
 	// Turn 2: species 1 last scanned 5 5 5 on turn 1, so both emdar.scan and
-	// emdar.scans must return turn 1's planet values (MD 160 on planet 1, EE 91
-	// on colonized planet 2, and None for EE on uncolonized planet 1).
+	// emdar.scans must return turn 1's planet values (MD 160 on planet 1, None
+	// for EE on uncolonized planet 1) and join econ_efficiency on colonized
+	// planet 2 from as_of = 2 (EE 92), without loading historical turn 1.
 	got, err := runWith(1, `
 sc = emdar.scan(5, 5, 5, as_of = 2)
 all = [x for x in emdar.scans(as_of = 2) if x.x == 5][0]
@@ -413,8 +568,11 @@ print(all.scanned_turn, all.planets[0].mining_difficulty, all.planets[0].econ_ef
 	if err != nil {
 		t.Fatalf("turn 2 species scan failed: %v", err)
 	}
-	if want := lines("1 160 None 91", "1 160 None 91"); got != want {
+	if want := lines("1 160 None 92", "1 160 None 92"); got != want {
 		t.Errorf("turn 2 species scan: got %q, want %q", got, want)
+	}
+	if !slices.Equal(loadedTurns, []int{2}) {
+		t.Errorf("species scope loaded historical turns %v, want only [2]", loadedTurns)
 	}
 
 	// Turn 3: species 1 re-scanned 5 5 5 on turn 3, so it sees turn 3's values.
@@ -462,9 +620,18 @@ func TestScanEconEfficiencyMasking(t *testing.T) {
 		w.Systems[2].Planets[0].EconEfficiency = 88
 		return w, nil
 	}
+	w0, _ := load(t.Context(), 0)
+	kp := &memKnowledge{
+		scans: []model.SystemScan{
+			scanEventFromSystem(1, 0, 0, w0.Systems[0]),
+			scanEventFromSystem(1, 0, 1, w0.Systems[1]),
+			scanEventFromSystem(1, 0, 2, w0.Systems[2]),
+		},
+	}
 	runWith := func(species int, src string) string {
 		t.Helper()
 		h := script.New(game, load, species)
+		h.SetKnowledge(kp)
 		var out bytes.Buffer
 		h.SetOutput(&out)
 		if err := h.Run(t.Context(), "test.star", src, nil); err != nil {

@@ -528,6 +528,81 @@ CREATE TABLE world_report (
   FOREIGN KEY (game_id, species_id) REFERENCES species(game_id, id)
 ) WITHOUT ROWID;
 
+-- Of one turn: a system scan disclosed to a species during a turn.
+CREATE TABLE knowledge_system_scan (
+  game_id     INTEGER NOT NULL,
+  species_id  INTEGER NOT NULL,
+  x           INTEGER NOT NULL,
+  y           INTEGER NOT NULL,
+  z           INTEGER NOT NULL,
+  turn_no     INTEGER NOT NULL,
+  seq         INTEGER NOT NULL,
+  num_planets INTEGER NOT NULL,
+  worm_here   INTEGER NOT NULL,
+  PRIMARY KEY (game_id, species_id, x, y, z, turn_no, seq),
+  FOREIGN KEY (game_id, turn_no) REFERENCES turn(game_id, turn_no) ON DELETE CASCADE,
+  FOREIGN KEY (game_id, species_id) REFERENCES species(game_id, id),
+  FOREIGN KEY (game_id, x, y, z) REFERENCES world_system(game_id, x, y, z) ON DELETE CASCADE
+) WITHOUT ROWID;
+
+-- Of one turn: one planet's attributes observed in a system scan.
+CREATE TABLE knowledge_planet_scan (
+  game_id           INTEGER NOT NULL,
+  species_id        INTEGER NOT NULL,
+  x                 INTEGER NOT NULL,
+  y                 INTEGER NOT NULL,
+  z                 INTEGER NOT NULL,
+  turn_no           INTEGER NOT NULL,
+  seq               INTEGER NOT NULL,
+  orbit             INTEGER NOT NULL,
+  diameter          INTEGER NOT NULL,
+  gravity           INTEGER NOT NULL,
+  temperature_class INTEGER NOT NULL,
+  pressure_class    INTEGER NOT NULL,
+  mining_difficulty INTEGER NOT NULL,
+  PRIMARY KEY (game_id, species_id, x, y, z, turn_no, seq, orbit),
+  FOREIGN KEY (game_id, turn_no) REFERENCES turn(game_id, turn_no) ON DELETE CASCADE,
+  FOREIGN KEY (game_id, species_id, x, y, z, turn_no, seq)
+    REFERENCES knowledge_system_scan(game_id, species_id, x, y, z, turn_no, seq) ON DELETE CASCADE
+) WITHOUT ROWID;
+
+-- Of one turn: one gas slot observed in a planet scan.
+CREATE TABLE knowledge_planet_scan_gas (
+  game_id    INTEGER NOT NULL,
+  species_id INTEGER NOT NULL,
+  x          INTEGER NOT NULL,
+  y          INTEGER NOT NULL,
+  z          INTEGER NOT NULL,
+  turn_no    INTEGER NOT NULL,
+  seq        INTEGER NOT NULL,
+  orbit      INTEGER NOT NULL,
+  slot       INTEGER NOT NULL,
+  gas        INTEGER NOT NULL,
+  percent    INTEGER NOT NULL,
+  PRIMARY KEY (game_id, species_id, x, y, z, turn_no, seq, orbit, slot),
+  FOREIGN KEY (game_id, turn_no) REFERENCES turn(game_id, turn_no) ON DELETE CASCADE,
+  FOREIGN KEY (game_id, species_id, x, y, z, turn_no, seq, orbit)
+    REFERENCES knowledge_planet_scan(game_id, species_id, x, y, z, turn_no, seq, orbit) ON DELETE CASCADE
+) WITHOUT ROWID;
+
+-- Of one turn: a wormhole destination disclosed when a species traverses it.
+CREATE TABLE knowledge_wormhole_dest (
+  game_id    INTEGER NOT NULL,
+  species_id INTEGER NOT NULL,
+  x          INTEGER NOT NULL,
+  y          INTEGER NOT NULL,
+  z          INTEGER NOT NULL,
+  turn_no    INTEGER NOT NULL,
+  seq        INTEGER NOT NULL,
+  dest_x     INTEGER NOT NULL,
+  dest_y     INTEGER NOT NULL,
+  dest_z     INTEGER NOT NULL,
+  PRIMARY KEY (game_id, species_id, x, y, z, turn_no, seq),
+  FOREIGN KEY (game_id, turn_no) REFERENCES turn(game_id, turn_no) ON DELETE CASCADE,
+  FOREIGN KEY (game_id, species_id) REFERENCES species(game_id, id),
+  FOREIGN KEY (game_id, x, y, z) REFERENCES world_system(game_id, x, y, z) ON DELETE CASCADE
+) WITHOUT ROWID;
+
 -- Gamemaster corrections are kept apart from the world tables so that
 -- discarding a candidate does not remove them; every run of their turn
 -- applies them to the world before the first phase.

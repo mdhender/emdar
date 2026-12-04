@@ -94,7 +94,10 @@ var worldDatedTables = []*worldTable{
 
 // worldTurnTables names every world table whose rows belong to a turn.
 var worldTurnTables = func() []string {
-	names := []string{"world_message", "world_species_log", "world_transaction", "world_location", "world_report"}
+	names := []string{
+		"world_message", "world_species_log", "world_transaction", "world_location", "world_report",
+		"knowledge_planet_scan_gas", "knowledge_planet_scan", "knowledge_system_scan", "knowledge_wormhole_dest",
+	}
 	for _, t := range worldDatedTables {
 		names = append(names, t.name)
 	}
@@ -644,6 +647,103 @@ func loadWorld(conn *sqlite.Conn, game int64, turn int) (*model.World, error) {
 	if err := sqlitex.Execute(conn, `SELECT number, text FROM world_message WHERE game_id = ? AND turn_no <= ?`, at); err != nil {
 		return nil, err
 	}
+
+	scanIdx := map[[5]int64]int{}
+	at.ResultFunc = func(stmt *sqlite.Stmt) error {
+		spRowID := stmt.ColumnInt64(0)
+		no, ok := ids.no[spRowID]
+		if !ok {
+			return fmt.Errorf("a system scan names species row %d, which has no species number", spRowID)
+		}
+		x, y, z := stmt.ColumnInt(1), stmt.ColumnInt(2), stmt.ColumnInt(3)
+		seq := stmt.ColumnInt(4)
+		idx := len(w.SystemScans)
+		w.SystemScans = append(w.SystemScans, model.SystemScan{
+			SpeciesID:  no,
+			X:          x,
+			Y:          y,
+			Z:          z,
+			Turn:       turn,
+			Seq:        seq,
+			NumPlanets: stmt.ColumnInt(5),
+			WormHere:   stmt.ColumnInt(6) != 0,
+		})
+		scanIdx[[5]int64{spRowID, int64(x), int64(y), int64(z), int64(seq)}] = idx
+		return nil
+	}
+	if err := sqlitex.Execute(conn, `SELECT species_id, x, y, z, seq, num_planets, worm_here
+		FROM knowledge_system_scan WHERE game_id = ? AND turn_no = ? ORDER BY seq`, at); err != nil {
+		return nil, err
+	}
+	planetIdx := map[[6]int64][2]int{}
+	at.ResultFunc = func(stmt *sqlite.Stmt) error {
+		spRowID := stmt.ColumnInt64(0)
+		x, y, z, seq := stmt.ColumnInt64(1), stmt.ColumnInt64(2), stmt.ColumnInt64(3), stmt.ColumnInt64(4)
+		si, ok := scanIdx[[5]int64{spRowID, x, y, z, seq}]
+		if !ok {
+			return fmt.Errorf("a planet scan has no parent system scan (%d, %d, %d, %d, %d)", spRowID, x, y, z, seq)
+		}
+		orbit := stmt.ColumnInt(5)
+		pi := len(w.SystemScans[si].Planets)
+		w.SystemScans[si].Planets = append(w.SystemScans[si].Planets, model.PlanetScan{
+			Orbit:            orbit,
+			Diameter:         stmt.ColumnInt(6),
+			Gravity:          stmt.ColumnInt(7),
+			TemperatureClass: stmt.ColumnInt(8),
+			PressureClass:    stmt.ColumnInt(9),
+			MiningDifficulty: stmt.ColumnInt(10),
+		})
+		planetIdx[[6]int64{spRowID, x, y, z, seq, int64(orbit)}] = [2]int{si, pi}
+		return nil
+	}
+	if err := sqlitex.Execute(conn, `SELECT species_id, x, y, z, seq, orbit, diameter, gravity, temperature_class, pressure_class, mining_difficulty
+		FROM knowledge_planet_scan WHERE game_id = ? AND turn_no = ? ORDER BY seq, orbit`, at); err != nil {
+		return nil, err
+	}
+	at.ResultFunc = func(stmt *sqlite.Stmt) error {
+		spRowID := stmt.ColumnInt64(0)
+		x, y, z, seq, orbit := stmt.ColumnInt64(1), stmt.ColumnInt64(2), stmt.ColumnInt64(3), stmt.ColumnInt64(4), stmt.ColumnInt64(5)
+		loc, ok := planetIdx[[6]int64{spRowID, x, y, z, seq, orbit}]
+		if !ok {
+			return fmt.Errorf("a planet scan gas has no parent planet scan (%d, %d, %d, %d, %d, %d)", spRowID, x, y, z, seq, orbit)
+		}
+		slot := stmt.ColumnInt(6)
+		if slot < 0 || slot >= 4 {
+			return fmt.Errorf("planet scan gas slot %d out of range", slot)
+		}
+		pl := &w.SystemScans[loc[0]].Planets[loc[1]]
+		pl.Gas[slot] = stmt.ColumnInt(7)
+		pl.GasPercent[slot] = stmt.ColumnInt(8)
+		return nil
+	}
+	if err := sqlitex.Execute(conn, `SELECT species_id, x, y, z, seq, orbit, slot, gas, percent
+		FROM knowledge_planet_scan_gas WHERE game_id = ? AND turn_no = ? ORDER BY seq, orbit, slot`, at); err != nil {
+		return nil, err
+	}
+	at.ResultFunc = func(stmt *sqlite.Stmt) error {
+		spRowID := stmt.ColumnInt64(0)
+		no, ok := ids.no[spRowID]
+		if !ok {
+			return fmt.Errorf("a wormhole disclosure names species row %d, which has no species number", spRowID)
+		}
+		w.WormholeDests = append(w.WormholeDests, model.WormholeDest{
+			SpeciesID: no,
+			X:         stmt.ColumnInt(1),
+			Y:         stmt.ColumnInt(2),
+			Z:         stmt.ColumnInt(3),
+			Turn:      turn,
+			Seq:       stmt.ColumnInt(4),
+			DestX:     stmt.ColumnInt(5),
+			DestY:     stmt.ColumnInt(6),
+			DestZ:     stmt.ColumnInt(7),
+		})
+		return nil
+	}
+	if err := sqlitex.Execute(conn, `SELECT species_id, x, y, z, seq, dest_x, dest_y, dest_z
+		FROM knowledge_wormhole_dest WHERE game_id = ? AND turn_no = ? ORDER BY seq`, at); err != nil {
+		return nil, err
+	}
+
 	w.Resolve()
 	return w, nil
 }
@@ -780,6 +880,50 @@ func writeWorld(conn *sqlite.Conn, game int64, turn int, w *model.World) (err er
 		if err := sqlitex.Execute(conn, `INSERT INTO world_location (game_id, turn_no, seq, species_id, x, y, z) VALUES (?, ?, ?, ?, ?, ?, ?)`,
 			&sqlitex.ExecOptions{Args: []any{game, turn, seq, id, l.X, l.Y, l.Z}}); err != nil {
 			return fmt.Errorf("write location %d: %w", seq, err)
+		}
+	}
+	for seq, sc := range w.SystemScans {
+		id, ok := ids.id[sc.SpeciesID]
+		if !ok {
+			return fmt.Errorf("system scan %d names species %d, which has no species row", seq, sc.SpeciesID)
+		}
+		if err := sqlitex.Execute(conn, `INSERT INTO knowledge_system_scan
+			(game_id, species_id, x, y, z, turn_no, seq, num_planets, worm_here)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			&sqlitex.ExecOptions{Args: []any{game, id, sc.X, sc.Y, sc.Z, turn, seq, sc.NumPlanets, flag(sc.WormHere)}}); err != nil {
+			return fmt.Errorf("write system scan %d: %w", seq, err)
+		}
+		for _, pl := range sc.Planets {
+			if err := sqlitex.Execute(conn, `INSERT INTO knowledge_planet_scan
+				(game_id, species_id, x, y, z, turn_no, seq, orbit, diameter, gravity, temperature_class, pressure_class, mining_difficulty)
+				VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+				&sqlitex.ExecOptions{Args: []any{game, id, sc.X, sc.Y, sc.Z, turn, seq, pl.Orbit,
+					pl.Diameter, pl.Gravity, pl.TemperatureClass, pl.PressureClass, pl.MiningDifficulty}}); err != nil {
+				return fmt.Errorf("write planet scan %d orbit %d: %w", seq, pl.Orbit, err)
+			}
+			for slot, gas := range pl.Gas {
+				if gas == 0 && pl.GasPercent[slot] == 0 {
+					continue
+				}
+				if err := sqlitex.Execute(conn, `INSERT INTO knowledge_planet_scan_gas
+					(game_id, species_id, x, y, z, turn_no, seq, orbit, slot, gas, percent)
+					VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+					&sqlitex.ExecOptions{Args: []any{game, id, sc.X, sc.Y, sc.Z, turn, seq, pl.Orbit, slot, gas, pl.GasPercent[slot]}}); err != nil {
+					return fmt.Errorf("write planet scan gas %d orbit %d slot %d: %w", seq, pl.Orbit, slot, err)
+				}
+			}
+		}
+	}
+	for seq, wh := range w.WormholeDests {
+		id, ok := ids.id[wh.SpeciesID]
+		if !ok {
+			return fmt.Errorf("wormhole disclosure %d names species %d, which has no species row", seq, wh.SpeciesID)
+		}
+		if err := sqlitex.Execute(conn, `INSERT INTO knowledge_wormhole_dest
+			(game_id, species_id, x, y, z, turn_no, seq, dest_x, dest_y, dest_z)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			&sqlitex.ExecOptions{Args: []any{game, id, wh.X, wh.Y, wh.Z, turn, seq, wh.DestX, wh.DestY, wh.DestZ}}); err != nil {
+			return fmt.Errorf("write wormhole disclosure %d: %w", seq, err)
 		}
 	}
 	return nil

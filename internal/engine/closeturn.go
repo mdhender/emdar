@@ -31,4 +31,6 @@ func CloseTurn(w *model.World) {
 		sp.Log = nil
 	}
 	w.Transactions = nil
+	w.SystemScans = nil
+	w.WormholeDests = nil
 }

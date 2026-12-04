@@ -463,10 +463,32 @@ func (j *jumpPhase) wormhole(e orders.Entry) {
 	sh.X, sh.Y, sh.Z = star.WormX, star.WormY, star.WormZ
 	sh.JustJumped = 99
 	model.SetSpeciesBit(&star.WormholeUsedBy, j.sp.ID)
+	j.w.WormholeDests = append(j.w.WormholeDests, model.WormholeDest{
+		SpeciesID: j.sp.ID,
+		X:         star.X,
+		Y:         star.Y,
+		Z:         star.Z,
+		Turn:      j.w.Galaxy.TurnNumber + 1,
+		Seq:       len(j.w.WormholeDests),
+		DestX:     star.WormX,
+		DestY:     star.WormY,
+		DestZ:     star.WormZ,
+	})
 	for _, end := range j.w.Systems {
 		if end.X == star.WormX && end.Y == star.WormY && end.Z == star.WormZ {
 			if end.WormHere && end.WormX == star.X && end.WormY == star.Y && end.WormZ == star.Z {
 				model.SetSpeciesBit(&end.WormholeUsedBy, j.sp.ID)
+				j.w.WormholeDests = append(j.w.WormholeDests, model.WormholeDest{
+					SpeciesID: j.sp.ID,
+					X:         end.X,
+					Y:         end.Y,
+					Z:         end.Z,
+					Turn:      j.w.Galaxy.TurnNumber + 1,
+					Seq:       len(j.w.WormholeDests),
+					DestX:     end.WormX,
+					DestY:     end.WormY,
+					DestZ:     end.WormZ,
+				})
 			}
 			break
 		}
